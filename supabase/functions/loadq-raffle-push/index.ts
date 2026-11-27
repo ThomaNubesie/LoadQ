@@ -59,8 +59,20 @@ async function expoSend(messages: unknown[]) {
   return sent;
 }
 
+// Role claim of the caller's JWT. Safe to read unverified ONLY because this function is
+// deployed with verify_jwt = true: the gateway has already checked the signature.
+function role(req: Request): string | null {
+  const tok = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  try { return JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role ?? null; }
+  catch { return null; }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  // Only the 05:00 / reminder crons (service key) may trigger this. Without the check, anyone
+  // holding the PUBLIC anon key (it ships in the app and the site) could re-send the raffle
+  // push + SMS to every target, as often as they liked, while a round is open.
+  if (role(req) !== "service_role") return json({ error: "unauthorized" }, 401);
   const { phase } = await req.json().catch(() => ({}));
   if (phase !== "open" && phase !== "reminder") return json({ error: "phase must be open|reminder" }, 400);
 
@@ -105,11 +117,17 @@ Deno.serve(async (req) => {
     return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
   };
   const close = lastMinute(cfg.checkin_closes_local), dOpen = hhmm(cfg.draw_opens_local), dEnd = hhmm(cfg.draw_at_local);
+  // Minutes left before check-in closes, rounded DOWN to 5 so the title never promises
+  // more time than there is: 05:45 vs 06:02 → 15; 06:15 vs 06:45 (two-week schedule) → 30.
+  // The reminder time moved (reminder_local), so this can no longer be a fixed "15".
+  const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const nowLocal = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  const minsLeft = Math.max(5, Math.floor((toMin(hhmm(cfg.checkin_closes_local)) - toMin(nowLocal)) / 5) * 5);
   // Check-in takes no code — only the draw does.
   const copy = phase === "open"
     ? { title: "LoadQ — tirage du matin",
         body: `Inscription ouverte jusqu'à ${close} : touchez « Je suis au point de départ » au stationnement. Tirage avec le code ${dOpen}–${dEnd}. / Check-in is open until ${close} — tap "I'm at the lot" when you're there. Draw with the code ${dOpen}–${dEnd}.` }
-    : { title: "LoadQ — plus que 15 minutes",
+    : { title: `LoadQ — plus que ${minsLeft} minutes`,
         body: `L'inscription ferme à ${close}. Touchez « Je suis au point de départ » pour participer au tirage. / Check-in closes at ${close} — tap "I'm at the lot" to be in the draw.` };
 
   // Test mode: say so up front — the posted list still decides the real line.
