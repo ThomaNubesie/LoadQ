@@ -5,7 +5,9 @@
 [build]
   base = "admin-web"
   command = "npm run build"
-  publish = "admin-web/.next"
+  # publish is RELATIVE TO base — not "admin-web/.next" (with netlify-cli 27.x that
+  # deploys a server handler that 502s on ENOENT /run-config.json). See deploy-admin-web.sh.
+  publish = ".next"
 
 [build.environment]
   NODE_VERSION = "20"
