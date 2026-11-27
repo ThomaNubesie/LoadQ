@@ -1,15 +1,17 @@
-"use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import type { Metadata } from "next";
+import LoadqOpsHome from "@/components/LoadqOpsHome";
 
-// Bounce the bare domain to the console (or login if signed out).
+// admin.loadq.ca — the LoadQ operations front door: loading sheet, operating switches,
+// live board. (Moved here from the shared Kolis admin-web; LoadQ and Kolis are
+// separate businesses.)
+export const metadata: Metadata = {
+  metadataBase: new URL("https://admin.loadq.ca"),
+  title: "LoadQ — Operations",
+  description: "Loading sheet, operating switches and the live board for Concord Express Co Inc.",
+  robots: { index: false, follow: false },
+  alternates: { canonical: "https://admin.loadq.ca" },
+};
+
 export default function Home() {
-  const router = useRouter();
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      router.replace(session ? "/admin/zones" : "/login");
-    });
-  }, [router]);
-  return <div className="center"><div className="muted">Loading…</div></div>;
+  return <LoadqOpsHome />;
 }

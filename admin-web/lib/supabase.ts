@@ -20,6 +20,9 @@ export const e164 = (p: string) => {
 // drivers.is_admin) and the loadq_admin_* / admin_* SECURITY DEFINER RPCs.
 // The browser never holds any service secret.
 export const api = {
+  // loadq.ca visit counts (admin.loadq.ca/admin/traffic) — counts only, raw rows stay behind RLS.
+  hitSummary: async (days = 30) => { const { data, error } = await supabase.rpc("loadq_hit_summary", { p_days: days }); if (error) throw error; return (data ?? []) as any[]; },
+  hitTotals: async (days = 30) => { const { data, error } = await supabase.rpc("loadq_hit_totals", { p_days: days }); if (error) throw error; return (data ?? []) as any[]; },
   // Is the signed-in user a LoadQ admin? (drivers.is_admin)
   async isAdmin(): Promise<boolean> {
     const { data: { user } } = await supabase.auth.getUser();
