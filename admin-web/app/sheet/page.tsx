@@ -27,7 +27,7 @@ import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import {
   Search, X, ArrowLeftRight, Undo2, LogOut, RefreshCw, KeyRound,
   UserPlus, ShieldAlert, WifiOff, Camera, Check, Sun, SunMoon, Moon,
-  UserRound, Phone, UserX, UserCheck, CreditCard,
+  UserRound, Phone, UserX, UserCheck, CreditCard, Siren,
 } from "lucide-react";
 
 // Three themes, chosen on the tablet and remembered there. A parking lot at
@@ -91,6 +91,7 @@ type Row = {
   plate: string | null; car: string | null; placeholder_plate: boolean;
   verified: boolean; self_joined: boolean; added_by_name: string | null;
   return_zone: string | null;
+  urgence?: boolean; capacity?: number;
 };
 type Line = {
   zone_id: string; zone_name: string | null; destination: string;
@@ -146,6 +147,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [seats, setSeats] = useState<Map<string, CarSeats>>(new Map());
   const [seatFor, setSeatFor] = useState<Row | null>(null);    // car whose seats are open
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
+  const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
+  const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
 
   const say = (msg: string, opts: { undo?: () => void; bad?: boolean } = {}) => {
     setToast({ msg, ...opts });
@@ -165,6 +168,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       if (!session) { setReady(true); return; }
       const { data } = await supabase.rpc("loadq_list_writer_me");
       setMe(data);
+      // Urgence is granted by a short list of people (loadq_urgence_granter), not every writer.
+      supabase.rpc("loadq_urgence_me").then(({ data: u }) => setCanGrant(!!u?.can_grant), () => setCanGrant(false));
       if (data?.can_write) {
         const { data: ls } = await supabase.rpc("loadq_sheet_lines");
         const list = (ls ?? []) as Line[];
@@ -214,6 +219,13 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       <SignOut />
     </Center>
   );
+
+  const cancelUrgence = async (r: Row) => {
+    if (!window.confirm(`Annuler l'urgence de ${r.name} ? Elle ne comptera pas dans sa limite. Il garde le #${r.position}.`)) return;
+    const { data } = await supabase.rpc("loadq_list_urgence_cancel", { p_entry: r.entry_id });
+    if (!data?.ok) return say(urgErr(data), { bad: true });
+    say(`Urgence annulée pour ${r.name}.`); load();
+  };
 
   const nextPos = (rows.reduce((m, r) => Math.max(m, r.position), 0) || 0) + 1;
 
@@ -436,6 +448,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                   <div style={{ fontSize: 16, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {r.name}
                     {r.status === "loading" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.green, borderRadius: 5, padding: "2px 7px", marginLeft: 8 }}>EN CHARGEMENT</span>}
+                    {r.urgence && <span title="urgence — part avec 3 passagers" style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.red, borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>URGENCE · 3 PLACES</span>}
                     {!r.verified && <span title="non vérifié" style={{ fontSize: 10.5, fontWeight: 800, color: C.amber, background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>NON VÉRIFIÉ</span>}
                   </div>
                   <div style={{ fontSize: 13, color: C.ink2, marginTop: 1 }}>
@@ -456,6 +469,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                     disabled={!online}><ArrowLeftRight size={17} /></IconBtn>
                   <IconBtn title="Places et paiements — encaisser" tone="pay"
                     onClick={() => setSeatFor(r)} disabled={!online}><CreditCard size={18} /></IconBtn>
+                  {canGrant && (
+                    <IconBtn title={r.urgence ? "Annuler l'urgence" : "Urgence — en tête, part avec 3"} active={r.urgence}
+                      onClick={() => r.urgence ? cancelUrgence(r) : setUrgFor({ driver_id: r.driver_id, name: r.name, position: r.position })}
+                      disabled={!online}><Siren size={17} /></IconBtn>
+                  )}
                   <IconBtn title="Absent — le retirer de la liste" onClick={() => markAbsent(r)} disabled={!online}><UserX size={17} /></IconBtn>
                   <IconBtn title="Rayer (parti)" danger onClick={() => depart(r)} disabled={!online}><X size={19} /></IconBtn>
                 </div>
@@ -468,7 +486,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
         {line && (
           <AddRow line={line} nextPos={nextPos} disabled={!online}
             onAdded={(m, bad) => { say(m, { bad }); load(); }}
-            onNew={(name) => setNewFor(name)} />
+            onNew={(name) => setNewFor(name)}
+            onUrgence={canGrant ? (h) => setUrgFor({ driver_id: h.driver_id, name: h.name, position: null }) : undefined} />
         )}
       </div>
 
@@ -484,6 +503,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       {receipt && (
         <DepartureReceipt receipt={receipt.r} entryId={receipt.entry} C={C}
           onClose={() => setReceipt(null)} />
+      )}
+
+      {urgFor && line && (
+        <UrgenceDialog target={urgFor} line={line} lineSize={rows.length} C={C}
+          onClose={() => setUrgFor(null)}
+          onDone={(m, bad) => { setUrgFor(null); say(m, { bad }); load(); }} />
       )}
 
       {newFor !== null && line && (
@@ -599,9 +624,10 @@ function Waiting({ reqs }: { reqs: Req[] }) {
 }
 
 /* --------------------------- add an existing driver ---------------------- */
-function AddRow({ line, nextPos, disabled, onAdded, onNew }: {
+function AddRow({ line, nextPos, disabled, onAdded, onNew, onUrgence }: {
   line: Line; nextPos: number; disabled: boolean;
   onAdded: (m: string, bad?: boolean) => void; onNew: (name: string) => void;
+  onUrgence?: (h: Hit) => void;
 }) {
   const C = useC();
   const [q, setQ] = useState("");
@@ -664,6 +690,13 @@ function AddRow({ line, nextPos, disabled, onAdded, onNew }: {
                     {h.on_line && <span style={{ color: C.red }}> · déjà en file</span>}
                   </div>
                 </div>
+                {onUrgence && h.has_car && !h.on_line && (
+                  <span onClick={(e) => { e.stopPropagation(); onUrgence(h); setQ(""); setHits([]); setSearched(false); }}
+                    title="Ajouter en urgence — en tête, part avec 3"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 5, background: C.red, color: "#fff", borderRadius: 8, padding: "6px 10px", fontSize: 12.5, fontWeight: 800, cursor: "pointer" }}>
+                    <Siren size={14} /> Urgence
+                  </span>
+                )}
                 {h.vehicles?.length <= 1 && !h.on_line && <span style={{ fontSize: 22, color: C.rule, fontWeight: 300 }}>+</span>}
               </div>
               {h.vehicles?.length > 1 && !h.on_line && (
@@ -684,6 +717,107 @@ function AddRow({ line, nextPos, disabled, onAdded, onNew }: {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* -------------------------------- urgence -------------------------------- */
+// A driver with an emergency goes to the front (or the number chosen here) and
+// leaves with 3 passengers. 1 per week (Monday start) and 2 per calendar month,
+// per driver, enforced in loadq_list_urgence — the dialog only explains it.
+type UrgTarget = { driver_id: string; name: string; position: number | null };
+type Allowance = { ok: boolean; week_used: number; week_limit: number; month_used: number; month_limit: number; next_ok_at: string | null; last_at: string | null };
+
+const frDate = (iso: string) => new Date(iso).toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Toronto" });
+
+function urgErr(d: any): string {
+  switch (d?.error) {
+    case "urgence_limit": {
+      const a = d.allowance as Allowance | undefined;
+      const why = a && a.month_used >= a.month_limit ? "ses 2 urgences du mois sont utilisées" : "son urgence de la semaine est utilisée";
+      return `Refusé : ${why}.${a?.next_ok_at ? ` Prochaine possible : ${frDate(a.next_ok_at)}.` : ""}`;
+    }
+    case "not_an_urgence_granter": return "Vous ne pouvez pas accorder d'urgence.";
+    case "on_other_line": return "Ce chauffeur est déjà sur une autre ligne.";
+    case "paused": return "Ce chauffeur est en pause — reprenez-le d'abord.";
+    case "already_urgence": return "Ce chauffeur est déjà en urgence.";
+    case "more_than_3_aboard": return "Plus de 3 passagers déjà à bord ou réservés.";
+    case "no_active_vehicle": return "Aucune voiture active pour ce chauffeur.";
+    case "no_urgence": return "Pas d'urgence sur cette voiture.";
+    default: return d?.error ? `Échec : ${d.error}` : "Échec.";
+  }
+}
+
+function UrgenceDialog({ target, line, lineSize, C, onClose, onDone }: {
+  target: UrgTarget; line: Line; lineSize: number; C: Palette;
+  onClose: () => void; onDone: (m: string, bad?: boolean) => void;
+}) {
+  const [allow, setAllow] = useState<Allowance | null>(null);
+  const [where, setWhere] = useState<"front" | "pos">("front");
+  const [pos, setPos] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    supabase.rpc("loadq_urgence_check", { p_driver: target.driver_id }).then(({ data }) => setAllow(data as Allowance));
+  }, [target.driver_id]);
+  const blocked = allow ? !allow.ok : false;
+  const grant = async () => {
+    const n = Number(pos);
+    if (where === "pos" && (!Number.isInteger(n) || n < 1)) return;
+    setBusy(true);
+    const { data } = await supabase.rpc("loadq_list_urgence", {
+      p_zone: line.zone_id, p_dest: line.destination, p_driver: target.driver_id,
+      p_pos: where === "front" ? null : n, p_note: note.trim() || null,
+    });
+    setBusy(false);
+    if (!data?.ok) return onDone(urgErr(data), true);
+    onDone(`${target.name} en urgence au #${data.to} — part avec 3 passagers`
+      + (data.behind_loading_car ? " (derrière la voiture déjà en chargement)" : "") + ".");
+  };
+  const box = (on: boolean) => ({ flex: 1, border: `2px solid ${on ? C.red : C.line}`, background: on ? "#FDF1EF" : C.sheet, borderRadius: 12, padding: "13px 14px", cursor: "pointer" });
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(26,25,23,.5)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 20, overflow: "auto", zIndex: 60 }}>
+      <div style={{ width: "100%", maxWidth: 560, background: C.sheet, color: C.ink, borderRadius: 16, marginTop: 40, overflow: "hidden" }}>
+        <div style={{ padding: "18px 22px 6px", display: "flex", alignItems: "center", gap: 10 }}>
+          <Siren size={22} style={{ color: C.red }} />
+          <div style={{ fontSize: 21, fontWeight: 800 }}>Urgence — {target.name}</div>
+          <X size={22} style={{ marginLeft: "auto", cursor: "pointer", color: C.faint }} onClick={onClose} />
+        </div>
+        <div style={{ padding: "4px 22px 20px" }}>
+          <div style={{ fontSize: 14, color: C.ink2, marginBottom: 14 }}>
+            Il passe devant et part avec <b>3 passagers</b>. {target.position ? `Actuellement #${target.position}.` : "Il sera ajouté à la ligne."}
+          </div>
+          <div style={{ background: blocked ? "#FDF1EF" : C.strip, borderRadius: 12, padding: "11px 14px", fontSize: 14, marginBottom: 16 }}>
+            {!allow ? "Vérification de sa limite…" : (
+              <>
+                <div>Cette semaine : <b>{allow.week_used}/{allow.week_limit}</b> · Ce mois-ci : <b>{allow.month_used}/{allow.month_limit}</b></div>
+                {blocked && allow.next_ok_at && <div style={{ color: C.red, fontWeight: 700, marginTop: 4 }}>Limite atteinte — prochaine urgence possible {frDate(allow.next_ok_at)}.</div>}
+              </>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
+            <div style={box(where === "front")} onClick={() => setWhere("front")}>
+              <div style={{ fontWeight: 800 }}>En tête de file</div>
+              <div style={{ fontSize: 12.5, color: C.ink2 }}>Prochaine voiture à charger</div>
+            </div>
+            <div style={box(where === "pos")} onClick={() => setWhere("pos")}>
+              <div style={{ fontWeight: 800 }}>Au numéro…</div>
+              <input value={pos} onChange={(e) => { setPos(e.target.value.replace(/\D/g, "")); setWhere("pos"); }} inputMode="numeric"
+                placeholder={`1 – ${lineSize + 1}`}
+                style={{ marginTop: 6, width: 90, border: `1px solid ${C.line}`, borderRadius: 8, padding: "7px 9px", fontSize: 15, background: C.sheet, color: C.ink }} />
+            </div>
+          </div>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Raison (facultatif)"
+            style={{ width: "100%", border: `1px solid ${C.line}`, borderRadius: 10, padding: "12px 13px", fontSize: 15, marginBottom: 16, background: C.sheet, color: C.ink, outline: "none" }} />
+          <div style={{ display: "flex", gap: 10 }}>
+            <div onClick={onClose} style={{ flex: "0 0 auto", padding: "13px 18px", borderRadius: 11, background: C.strip, fontWeight: 700, cursor: "pointer" }}>Annuler</div>
+            <div onClick={() => !busy && !blocked && allow && grant()}
+              style={{ flex: 1, textAlign: "center", padding: "13px 18px", borderRadius: 11, background: blocked || !allow ? "#C9C4BC" : C.red, color: "#fff", fontWeight: 800, cursor: blocked || busy || !allow ? "default" : "pointer" }}>
+              {busy ? "…" : "Accorder l'urgence"}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
