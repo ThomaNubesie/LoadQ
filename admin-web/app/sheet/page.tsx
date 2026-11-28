@@ -399,6 +399,15 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
             ? <><b style={{ color: C.green }}>{rows.find((r) => r.status === "loading")!.name}</b> en chargement</>
             : "personne en chargement"}</span>
           <span style={{ marginLeft: "auto" }}>écrit par <b style={{ color: C.ink }}>{me.name}</b></span>
+          {/* Sign out on the shared tablet, so the next writer signs in as themselves. */}
+          <span onClick={async () => {
+              if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
+              await supabase.auth.signOut(); location.reload();
+            }}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
+              border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
+            <LogOut size={14} /> Se déconnecter
+          </span>
         </div>
 
         {!online && (
