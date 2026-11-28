@@ -18,6 +18,8 @@ import Wordmark from "../../components/Wordmark";
 // queue to watch another board) we leave them on the list to choose. A cold
 // relaunch reloads this module and arms it again.
 let autoOpenedZone = false;
+// Ottawa's default lot when a driver opens the app (Thomas, 2026-11-28).
+const DEFAULT_OTTAWA_ZONE = "ottawa-universal-grocery";
 
 export default function ZoneSelectScreen() {
   const router     = useRouter();
@@ -53,20 +55,33 @@ export default function ZoneSelectScreen() {
     getLocation();
   }, []);
 
-  // Open straight to your zone: once GPS and the zone list are in, if the driver
-  // is physically inside exactly one zone, go to that zone's queue (watching —
-  // they still tap Join to enter the line). Inside none/several → stay on the
-  // list. Only on the session's first zone-select, so "change zone" still works.
+  // Open straight to a board — no zone list on launch (Thomas, 2026-11-28: "if someone opens
+  // the app, it should position them in the lot they are closest to and show the board
+  // immediately"; "in Ottawa the default should be UG"). Once the location attempt is done:
+  //   1. inside exactly one lot            → that lot
+  //   2. in Ottawa, or no location at all  → Universal Grocery
+  //   3. anywhere else                     → the nearest lot
+  // Watching only — they still tap Join on the board. Only on the session's first
+  // zone-select, so "change zone" from the menus still shows this list.
   useEffect(() => {
-    if (autoOpenedZone || loading) return;
-    if (userLat === null || userLon === null || zones.length === 0) return;
-    const inside = zones.filter(z =>
-      getDistanceKm(userLat, userLon, z.latitude, z.longitude) * 1000 <= z.radius_meters);
-    if (inside.length === 1) {
-      autoOpenedZone = true;
-      router.replace({ pathname: "/(app)/queue", params: { zoneId: inside[0].id, zoneName: inside[0].name } });
+    if (autoOpenedZone || loading || zones.length === 0) return;
+    const ug = zones.find(z => z.id === DEFAULT_OTTAWA_ZONE);
+    let target: ZoneLocation | undefined;
+    if (userLat !== null && userLon !== null) {
+      const inside = zones.filter(z =>
+        getDistanceKm(userLat, userLon, z.latitude, z.longitude) * 1000 <= z.radius_meters);
+      if (inside.length === 1) target = inside[0];
+      else if (userRegion === "ottawa" && ug) target = ug;
+      else target = [...zones].sort((a, b) =>
+        getDistanceKm(userLat, userLon, a.latitude, a.longitude) -
+        getDistanceKm(userLat, userLon, b.latitude, b.longitude))[0];
+    } else {
+      target = ug;
     }
-  }, [loading, userLat, userLon, zones]);
+    if (!target) return;
+    autoOpenedZone = true;
+    router.replace({ pathname: "/(app)/queue", params: { zoneId: target.id, zoneName: target.name } });
+  }, [loading, userLat, userLon, userRegion, zones]);
 
   const zonesInTab  = getZonesByRegion(zones, activeTab);
 
