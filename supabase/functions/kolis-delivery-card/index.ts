@@ -91,12 +91,17 @@ Deno.serve(async (req) => {
     try { const { data: prof } = await admin.from("kolis_profiles").select("full_name").eq("id", p.driver_id).maybeSingle(); if (prof?.full_name) courier = prof.full_name; } catch { /* */ }
     try { const { data: dr } = await admin.from("drivers").select("full_name").eq("id", user.id).maybeSingle(); if (dr?.full_name) courier = dr.full_name; } catch { /* */ }
 
-    // Store the handoff photo on the parcel (don't clobber an existing unattended proof).
-    if (photo_url && (p.delivery_proof == null)) {
-      await admin.from("kolis_parcels").update({
-        delivery_proof: { handed: true, photo_url, courier, captured_at: new Date().toISOString() },
-      }).eq("id", p.id);
-    }
+    // Security (audit 2026-11-27): a courier could send "delivered" cards for an undelivered parcel,
+    // repeatedly, with any photo link. Now: delivered parcels only, once, photos from our storage.
+    if (p.status !== "delivered") return json({ ok: false, error: "not_delivered" });
+    if ((p.delivery_proof as any)?.card_sent_at) return json({ ok: true, skipped: "already_sent" });
+    if (photo_url && !String(photo_url).startsWith(`${SUPABASE_URL}/storage/v1/`)) return json({ ok: false, error: "bad_photo_url" }, 400);
+
+    // Store the handoff photo on the parcel (don't clobber an existing unattended proof) and stamp
+    // the card as sent.
+    const nowIso = new Date().toISOString();
+    const proof = (p.delivery_proof as any) ?? (photo_url ? { handed: true, photo_url, courier, captured_at: nowIso } : {});
+    await admin.from("kolis_parcels").update({ delivery_proof: { ...proof, card_sent_at: nowIso } }).eq("id", p.id);
 
     // Language from the destination — Québec cities → FR.
     const QC = ["montr", "québec", "quebec", "gatineau", "laval", "sherbrooke", "trois-riv", "chicoutimi", "longueuil", "lévis", "levis"];

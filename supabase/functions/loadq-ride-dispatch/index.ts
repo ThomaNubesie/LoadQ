@@ -35,6 +35,9 @@ async function route(o: any, d: any) {
   return { meters: j.routes[0].distanceMeters, sec: parseInt(String(j.routes[0].duration).replace("s", "")) };
 }
 
+// Same shared header loadq-ride-cascade sends (to be moved to an env secret with the rest).
+const CASCADE_SECRET = "kolis_notify_9f3a2c7b1e6d4084";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -42,6 +45,20 @@ Deno.serve(async (req) => {
     if (!b.request_id) return json({ error: "request_id required" }, 400);
     const { data: r } = await admin.from("loadq_ride_requests").select("*").eq("id", b.request_id).maybeSingle();
     if (!r) return json({ error: "request not found" }, 404);
+
+    // Security (audit 2026-11-27): no caller check — anyone with a request id could re-run the
+    // dispatch (Google calls on our bill, early offers). Callers: loadq-ride-cascade (shared
+    // secret header, every minute) and the rider's app (their own request), or an admin.
+    if (req.headers.get("x-kolis-secret") !== CASCADE_SECRET) {
+      const tok = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      const { data: ud } = await admin.auth.getUser(tok);
+      const uid = ud?.user?.id;
+      if (!uid) return json({ error: "unauthorized" }, 401);
+      if (uid !== r.passenger_id) {
+        const { data: adm } = await admin.from("drivers").select("id").eq("id", uid).eq("is_admin", true).maybeSingle();
+        if (!adm) return json({ error: "forbidden" }, 403);
+      }
+    }
     if (r.kind !== "on_demand") return json({ error: "dispatch is for on_demand requests" }, 400);
     if (["assigned", "en_route", "picked_up", "completed", "cancelled", "expired"].includes(r.status))
       return json({ status: r.status, message: "request already resolved" });
