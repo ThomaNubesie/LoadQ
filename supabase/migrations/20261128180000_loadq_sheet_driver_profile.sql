@@ -8,6 +8,18 @@
 --     name (old name kept in previous_name), email, verified and blocked.
 -- The split is enforced HERE, field by field; the page only hides what you can't change.
 
+-- ROOT-CAUSE FIX. The PTC conformity migration (2026-09-16) made 7 documents required in
+-- loadq_doc_kinds but never widened loadq_driver_documents' CHECK, which still allowed only
+-- drivers_license / insurance / registration. So since the grace period ended (2026-10-16)
+-- the other 4 (police check, driving record, charges declaration, safety certificate) could
+-- not be submitted from the app or the tablet, no new driver could become verified, and any
+-- review recompute would un-verify an existing driver. Tie doc_type to the kinds table instead.
+alter table public.loadq_driver_documents drop constraint if exists loadq_driver_documents_doc_type_check;
+alter table public.loadq_driver_documents drop constraint if exists loadq_driver_documents_doc_type_fkey;
+alter table public.loadq_driver_documents
+  add constraint loadq_driver_documents_doc_type_fkey
+  foreign key (doc_type) references public.loadq_doc_kinds(doc_type);
+
 create or replace function public.loadq_sheet_is_lead()
 returns boolean language sql stable security definer set search_path to 'public' as $$
   select auth.uid() is not null
@@ -34,7 +46,15 @@ begin
     'vehicles', coalesce((select jsonb_agg(jsonb_build_object(
         'id', v.id, 'make', v.make, 'model', v.model, 'year', v.year, 'color', v.color,
         'plate', v.plate, 'seats', v.seats, 'is_active', v.is_active) order by v.is_active desc, v.created_at desc)
-      from public.vehicles v where v.driver_id = d.id), '[]'::jsonb)
+      from public.vehicles v where v.driver_id = d.id), '[]'::jsonb),
+    -- every required document and where it stands, so missing ones can be photographed here
+    'docs', coalesce((select jsonb_agg(jsonb_build_object(
+        'doc_type', k.doc_type, 'label', k.label_fr, 'required', k.required,
+        'status', coalesce(x.status, 'missing'), 'expires_on', x.expires_on,
+        'expired', x.expires_on is not null and x.expires_on < current_date,
+        'submitted_at', x.submitted_at, 'notes', x.review_notes) order by k.sort)
+      from public.loadq_doc_kinds k
+      left join public.loadq_driver_documents x on x.driver_id = d.id and x.doc_type = k.doc_type), '[]'::jsonb)
   );
 end $$;
 
@@ -115,3 +135,33 @@ revoke all on function public.loadq_sheet_is_lead() from public, anon;
 grant execute on function public.loadq_sheet_driver_get(uuid) to authenticated;
 grant execute on function public.loadq_sheet_driver_update(uuid, uuid, jsonb) to authenticated;
 grant execute on function public.loadq_sheet_is_lead() to authenticated;
+
+-- The tablet may now submit EVERY document verification needs (was: licence, insurance,
+-- registration only — so a driver signed up at the kerb could never become verified from
+-- the tablet). Any doc_type defined in loadq_doc_kinds is accepted.
+create or replace function public.loadq_list_doc_submit(p_driver uuid, p_doc_type text, p_storage_path text,
+  p_expires_on date default null, p_doc_number text default null)
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare v_row public.loadq_driver_documents;
+begin
+  if not public.loadq_can_write_list(null) then
+    return jsonb_build_object('ok',false,'error','not_a_list_writer'); end if;
+  if not exists (select 1 from public.loadq_doc_kinds where doc_type = p_doc_type) then
+    return jsonb_build_object('ok',false,'error','invalid_doc_type'); end if;
+  if not exists (select 1 from public.drivers where id = p_driver) then
+    return jsonb_build_object('ok',false,'error','no_such_driver'); end if;
+  if split_part(p_storage_path, '/', 1) <> p_driver::text then
+    return jsonb_build_object('ok',false,'error','path_must_be_under_driver_folder'); end if;
+
+  insert into public.loadq_driver_documents
+    (driver_id, doc_type, storage_path, status, expires_on, doc_number, submitted_at)
+  values (p_driver, p_doc_type, p_storage_path, 'pending', p_expires_on, p_doc_number, now())
+  on conflict (driver_id, doc_type) do update
+    set storage_path = excluded.storage_path, status = 'pending',
+        expires_on = excluded.expires_on, doc_number = excluded.doc_number,
+        review_notes = null, reviewed_by = null, reviewed_at = null, submitted_at = now()
+  returning * into v_row;
+
+  perform public.loadq_recompute_driver_verified(p_driver);
+  return jsonb_build_object('ok',true,'document_id',v_row.id,'doc_type',v_row.doc_type,'status',v_row.status);
+end $$;

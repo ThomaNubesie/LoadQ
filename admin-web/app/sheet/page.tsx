@@ -20,6 +20,7 @@
 // self-joined driver mid-load, which has already happened once.
 import { ask, askPrompt, AskHost } from "@/components/Ask";
 import { DriverProfile } from "@/components/DriverProfile";
+import { DOC_KINDS, uploadDriverDoc } from "@/components/DriverDocs";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -838,15 +839,15 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
     name: initialName, phone: "", email: "", make: "", model: "", color: "", seats: "",
     plate: "", license_number: "", license_expires: "",
   });
-  const [docs, setDocs] = useState<{ license?: string; insurance?: string }>({});
+  const [docs, setDocs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
 
   // Photos need a driver id for the storage path, which does not exist until the
   // driver is created — so they are held here and uploaded straight after.
-  const [pending, setPending] = useState<{ license?: File; insurance?: File }>({});
-  const pick = (kind: "license" | "insurance") => (e: React.ChangeEvent<HTMLInputElement>) => {
+  const [pending, setPending] = useState<Record<string, File>>({});
+  const pick = (kind: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
     setPending((p) => ({ ...p, [kind]: file }));
     setDocs((d) => ({ ...d, [kind]: file.name }));
@@ -869,24 +870,36 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
         license_expires: f.license_expires || null,
       },
     });
-    if (error || !data?.ok) { setBusy(false); return setMsg(data?.detail || data?.error || error?.message || "Échec."); }
+    if (error || !data?.ok) {
+      // A non-2xx reply comes back as `error`; its body holds the real reason.
+      let body: any = data;
+      try { body = body ?? await (error as any)?.context?.json?.(); } catch { /* keep generic */ }
+      setBusy(false);
+      const why: Record<string, string> = {
+        driver_exists: `Ce chauffeur existe déjà${body?.name ? ` (${body.name})` : ""} — cherchez-le par son nom.`,
+        email_already_registered: "Ce courriel a déjà un compte LoadQ.",
+        valid_email_required: "Un courriel valide est requis.",
+        not_a_list_writer: "Vous n'avez pas le droit d'inscrire un chauffeur.",
+      };
+      return setMsg(why[body?.error] ?? body?.detail ?? body?.error ?? error?.message ?? "Échec.");
+    }
 
     // Upload the photos now that we have the driver's folder, then register them.
-    for (const kind of ["license", "insurance"] as const) {
-      const file = pending[kind]; if (!file) continue;
-      const docType = kind === "license" ? "drivers_license" : "insurance";
-      const path = `${data.driver_id}/${docType}.jpg`;
-      const up = await supabase.storage.from("driver-docs").upload(path, file, { upsert: true, contentType: file.type || "image/jpeg" });
-      if (!up.error) {
-        await supabase.rpc("loadq_list_doc_submit", {
-          p_driver: data.driver_id, p_doc_type: docType, p_storage_path: path,
-          p_expires_on: kind === "license" ? (f.license_expires || null) : null,
-          p_doc_number: kind === "license" ? (f.license_number.trim() || null) : null,
-        });
-      }
+    // A failed photo is reported by name — it used to be skipped silently.
+    const failed: string[] = [];
+    for (const k of DOC_KINDS) {
+      const file = pending[k.type]; if (!file) continue;
+      const lic = k.type === "drivers_license";
+      const why = await uploadDriverDoc(data.driver_id, k.type, file, {
+        expires_on: lic ? f.license_expires || null : null, doc_number: lic ? f.license_number.trim() || null : null,
+      });
+      if (why) failed.push(`${k.fr} (${why})`);
     }
     setBusy(false);
-    onDone(`${f.name.trim()} inscrit et ajouté au #${data.position ?? nextPos}`);
+    const missing = DOC_KINDS.length - Object.keys(pending).length + failed.length;
+    onDone(`${f.name.trim()} inscrit et ajouté au #${data.position ?? nextPos}` +
+      (failed.length ? ` · ÉCHEC : ${failed.join(", ")} — reprenez-les dans son profil` : "") +
+      (missing ? ` · ${missing} document(s) à fournir` : " · 7 documents envoyés"), failed.length > 0);
   };
 
   const L = ({ children }: any) => <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: .7, textTransform: "uppercase", color: C.faint, margin: "0 0 6px" }}>{children}</div>;
@@ -921,14 +934,19 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
           </div>
           <div>
             <L>Documents</L>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-              {(["license", "insurance"] as const).map((k) => (
-                <label key={k} style={{ border: `2px ${docs[k] ? "solid" : "dashed"} ${docs[k] ? C.green : "#D6CFC3"}`, background: docs[k] ? "#F1FAF4" : "#FCFAF7", borderRadius: 12, padding: 16, textAlign: "center", cursor: "pointer", display: "block" }}>
-                  <input type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={pick(k)} />
-                  {docs[k] ? <Check size={22} color={C.green} /> : <Camera size={22} color={C.faint} />}
-                  <div style={{ fontSize: 14, fontWeight: 800, marginTop: 6 }}>{k === "license" ? "Permis de conduire" : "Assurance"}</div>
-                  <div style={{ fontSize: 12, color: docs[k] ? C.green : C.faint, marginTop: 2, fontWeight: docs[k] ? 700 : 400 }}>
-                    {docs[k] ? "✓ photo prise" : "toucher pour photographier"}
+            <div style={{ fontSize: 12, color: C.faint, margin: "-2px 0 8px" }}>
+              {Object.keys(docs).length}/7 — les 7 sont requis pour être vérifié. Ceux qui manquent pourront être ajoutés plus tard dans son profil.
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              {DOC_KINDS.map((k) => (
+                <label key={k.type} style={{ border: `2px ${docs[k.type] ? "solid" : "dashed"} ${docs[k.type] ? C.green : "#D6CFC3"}`, background: docs[k.type] ? "#F1FAF4" : "#FCFAF7", borderRadius: 12, padding: "10px 10px", cursor: "pointer", display: "flex", alignItems: "center", gap: 9, WebkitTapHighlightColor: "transparent" }}>
+                  <input type="file" accept="image/*,application/pdf" capture="environment" style={{ display: "none" }} onChange={pick(k.type)} />
+                  {docs[k.type] ? <Check size={20} color={C.green} style={{ flexShrink: 0 }} /> : <Camera size={20} color={C.faint} style={{ flexShrink: 0 }} />}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.2 }}>{k.fr}</div>
+                    <div style={{ fontSize: 11.5, color: docs[k.type] ? C.green : C.faint, marginTop: 2, fontWeight: docs[k.type] ? 700 : 400 }}>
+                      {docs[k.type] ? "✓ photo prise" : k.hint}
+                    </div>
                   </div>
                 </label>
               ))}
@@ -939,7 +957,7 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
             </div>
             <div style={{ background: "#FBF6EF", border: "1px solid #EFE0CC", borderRadius: 11, padding: "12px 14px", fontSize: 13, color: "#7A6A55", lineHeight: 1.55 }}>
               Les photos vont dans la <b>même file de vérification</b> que tous les chauffeurs. Il reste <b>non vérifié</b> jusqu'à votre approbation.
-              Un compte est créé avec <b>son courriel</b> — il pourra se connecter et terminer sa vérification. La <b>carte grise</b> restera à fournir.
+              Un compte est créé avec <b>son courriel</b> — il pourra se connecter et terminer sa vérification.
             </div>
           </div>
         </div>

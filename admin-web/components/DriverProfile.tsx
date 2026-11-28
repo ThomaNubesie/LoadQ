@@ -5,9 +5,10 @@
 // The database enforces the split (loadq_sheet_driver_update); this only hides what you
 // can't change.
 import { useEffect, useState } from "react";
-import { X, Phone, ShieldCheck, Ban, Star } from "lucide-react";
+import { X, Phone, ShieldCheck, Ban, Star, Camera } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { ask } from "@/components/Ask";
+import { DOC_KINDS, DOC_STATUS_FR, uploadDriverDoc } from "@/components/DriverDocs";
 
 type Veh = { id: string; make: string | null; model: string | null; year: number | null; color: string | null;
   plate: string | null; seats: number | null; is_active: boolean };
@@ -50,6 +51,8 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   const [level, setLevel] = useState<"full" | "basic">("basic");
   const [d, setD] = useState<Drv | null>(null);
   const [vehs, setVehs] = useState<Veh[]>([]);
+  const [docs, setDocs] = useState<{ doc_type: string; label: string; status: string; expired: boolean; expires_on: string | null; notes: string | null }[]>([]);
+  const [upFor, setUpFor] = useState<string | null>(null);
   const [vid, setVid] = useState<string | null>(null);
   const [f, setF] = useState({ full_name: "", phone: "", email: "", verified: false, blocked: false });
   const [v, setV] = useState({ make: "", model: "", year: "", color: "", plate: "", seats: "" });
@@ -66,7 +69,7 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   const load = async (keepVid?: string | null) => {
     const { data } = await supabase.rpc("loadq_sheet_driver_get", { p_driver: driverId });
     if (!data?.ok) { setMsg({ t: ERR[data?.error] ?? "Impossible de charger le profil.", bad: true }); return; }
-    setLevel(data.level); setD(data.driver); setVehs(data.vehicles ?? []);
+    setLevel(data.level); setD(data.driver); setVehs(data.vehicles ?? []); setDocs(data.docs ?? []);
     setF({ full_name: data.driver.full_name ?? "", phone: data.driver.phone ?? "", email: data.driver.email ?? "",
       verified: !!data.driver.verified, blocked: !!data.driver.blocked });
     pickVeh(data.vehicles ?? [], keepVid ?? null);
@@ -74,6 +77,16 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [driverId]);
 
   const full = level === "full";
+
+  // Photograph one document straight from the profile (e.g. the registration brought later).
+  const addDoc = async (docType: string, file: File) => {
+    setUpFor(docType);
+    const why = await uploadDriverDoc(driverId, docType, file);
+    setUpFor(null);
+    const label = DOC_KINDS.find((k) => k.type === docType)?.fr ?? docType;
+    setMsg(why ? { t: `${label} : ${why}.`, bad: true } : { t: `${label} envoyé — en attente d'approbation.` });
+    await load(vid); onChanged();
+  };
 
   const save = async () => {
     if (!d) return;
@@ -166,6 +179,33 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
                 <Field label="PLACES" value={v.seats} onChange={(s) => setV({ ...v, seats: s })} edit mode="numeric" />
               </div>
             ) : <div style={{ fontSize: 13.5, color: "#6B7380" }}>Aucun véhicule enregistré.</div>}
+
+            <div style={{ ...lab, marginTop: 20, fontSize: 12.5, color: "#15171C" }}>
+              DOCUMENTS · {docs.filter((x) => x.status === "approved" && !x.expired).length}/{docs.length || 7} approuvés
+            </div>
+            <div style={{ border: "1px solid #E6E9EE", borderRadius: 12, overflow: "hidden" }}>
+              {docs.map((x, i) => {
+                const st = x.expired ? { t: "expiré", color: "#C62828" } : (DOC_STATUS_FR[x.status] ?? { t: x.status, color: "#6B7380" });
+                const hint = DOC_KINDS.find((k) => k.type === x.doc_type)?.fr ?? x.label;
+                return (
+                  <label key={x.doc_type} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+                    borderTop: i ? "1px solid #EEF0F3" : "none", cursor: "pointer", WebkitTapHighlightColor: "transparent" }}>
+                    <input type="file" accept="image/*,application/pdf" capture="environment" style={{ display: "none" }}
+                      onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value = ""; if (f) addDoc(x.doc_type, f); }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 700 }}>{hint}</div>
+                      {x.status === "rejected" && x.notes && <div style={{ fontSize: 12, color: "#C62828" }}>{x.notes}</div>}
+                      {x.expires_on && <div style={{ fontSize: 11.5, color: "#8A909C" }}>expire le {x.expires_on}</div>}
+                    </div>
+                    <span style={{ fontSize: 11.5, fontWeight: 800, color: st.color, textTransform: "uppercase" }}>{st.t}</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "7px 10px", borderRadius: 9,
+                      border: "1.5px solid #D5DAE1", fontSize: 12.5, fontWeight: 800, color: "#3A4150" }}>
+                      <Camera size={14} /> {upFor === x.doc_type ? "…" : x.status === "missing" ? "Ajouter" : "Remplacer"}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
 
             {msg && <div style={{ marginTop: 14, padding: "10px 12px", borderRadius: 10, fontSize: 14,
               background: msg.bad ? "#FDECEC" : "#EAF6EF", color: msg.bad ? "#991B1B" : "#1F5F3A" }}>{msg.t}</div>}
