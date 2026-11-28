@@ -24,7 +24,7 @@ import BottomNav from "../../components/BottomNav";
 import VerifiedBadge from "../../components/VerifiedBadge";
 import ThemePicker from "../../components/ThemePicker";
 import { ReviewsAPI, Review } from "../../services/reviews";
-import { Star } from "lucide-react-native";
+import { ScrollText, Star } from "lucide-react-native";
 import { ArrowLeft, CircleUserRound, ListOrdered, MessageSquare, Wrench, Users, Clock, Pencil, Gift, Map, Inbox, BookOpen, ArrowLeftRight, Wallet, FileCheck, Navigation, Dices } from "lucide-react-native";
 
 export default function ProfileScreen() {
@@ -310,6 +310,13 @@ export default function ProfileScreen() {
         </View>
 
         <View style={{ marginTop: 18 }}><ThemePicker /></View>
+
+        <TouchableOpacity style={s.historyBtn} onPress={() => router.push("/(app)/rules" as any)} activeOpacity={0.85}>
+          <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
+            <ScrollText size={16} color={Colors.t1} strokeWidth={2} />
+            <Text style={s.historyBtnText}>{lang === "fr" ? "Règlement" : "Rules"}</Text>
+          </View>
+        </TouchableOpacity>
 
         <TouchableOpacity style={s.historyBtn} onPress={() => router.push("/(app)/loading-history")} activeOpacity={0.85}>
           <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
