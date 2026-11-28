@@ -12,7 +12,7 @@ import Stripe from "https://esm.sh/stripe@14?target=deno";
 const URL = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, { apiVersion: "2024-12-18.acacia", httpClient: Stripe.createFetchHttpClient() });
-const SECRET = "kolis_notify_9f3a2c7b1e6d4084";
+const SECRET = (Deno.env.get("KOLIS_SHARED_SECRET") ?? "");
 const APIV = "2024-12-18.acacia";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, x-kolis-secret", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });

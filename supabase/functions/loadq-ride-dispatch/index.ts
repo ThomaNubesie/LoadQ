@@ -36,7 +36,7 @@ async function route(o: any, d: any) {
 }
 
 // Same shared header loadq-ride-cascade sends (to be moved to an env secret with the rest).
-const CASCADE_SECRET = "kolis_notify_9f3a2c7b1e6d4084";
+const CASCADE_SECRET = (Deno.env.get("KOLIS_SHARED_SECRET") ?? "");
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
