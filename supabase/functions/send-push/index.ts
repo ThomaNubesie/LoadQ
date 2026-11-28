@@ -65,6 +65,29 @@ Deno.serve(async (req) => {
   }
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+  // Security (audit 2026-11-27): the header above promised a peer check that did not exist —
+  // anyone with the public anon key could push any title/body/deep link to any user. Now: the
+  // server (service role), or a signed-in user who just messaged this recipient; for users the
+  // title is their own name and the tap target is fixed (no spoofed sender, no injected links).
+  const tok = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  let callerRole: string | null = null;
+  try { callerRole = JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role ?? null; } catch { /* */ }
+  if (callerRole !== "service_role") {
+    const { data: ud } = await supabase.auth.getUser(tok);
+    const uid = ud?.user?.id;
+    if (!uid) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Content-Type": "application/json" } });
+    const since = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { data: recent } = await supabase.from("messages").select("id")
+      .eq("sender_id", uid).eq("recipient_id", payload.recipient_id).gte("created_at", since).limit(1);
+    if (!recent?.length) return new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: { "Content-Type": "application/json" } });
+    const { data: me } = await supabase.from("drivers").select("full_name").eq("id", uid).maybeSingle();
+    const { data: meP } = me ? { data: null } : await supabase.from("passengers").select("full_name").eq("id", uid).maybeSingle();
+    payload.title = (me?.full_name || meP?.full_name || "LoadQ").slice(0, 60);
+    payload.body  = String(payload.body).slice(0, 120);
+    payload.data  = { kind: "message", sender_id: uid };
+  }
+
   const token = await getRecipientToken(supabase, payload.recipient_id);
   if (!token) {
     return new Response(JSON.stringify({ ok: false, reason: "no_token" }), { status: 200, headers: { "Content-Type": "application/json" } });
