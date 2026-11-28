@@ -296,8 +296,8 @@ export default function IncidentPage() {
               const on = ticked.has(r.email);
               return (
                 <div key={r.id} onClick={() => setTicked((s) => { const n = new Set(s); on ? n.delete(r.email) : n.add(r.email); return n; })}
-                  style={{ display: "flex", alignItems: "center", gap: 8, background: "#fff", border: "1px solid #CFDCEC", borderRadius: 22, padding: "7px 13px", fontSize: 13, cursor: "pointer" }}>
-                  <span style={{ width: 17, height: 17, borderRadius: 4, border: `1.5px solid ${on ? C.blue : "#A9BFD8"}`, background: on ? C.blue : "transparent", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>{on ? <Check size={12} /> : null}</span>
+                  style={{ display: "flex", alignItems: "center", gap: 8, background: "#fff", border: "1px solid #CFDCEC", borderRadius: 22, padding: "7px 13px", fontSize: 13, cursor: "pointer", WebkitTapHighlightColor: "transparent", userSelect: "none" }}>
+                  <span style={{ width: 18, height: 18, minWidth: 18, flexShrink: 0, boxSizing: "border-box", lineHeight: 0, borderRadius: 4, border: `1.5px solid ${on ? C.blue : "#A9BFD8"}`, background: on ? C.blue : "transparent", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>{on ? <Check size={12} /> : null}</span>
                   <b>{r.label}</b><span style={{ color: C.ink2, fontSize: 11.5 }}>{r.email}</span>
                 </div>
               );
