@@ -138,7 +138,7 @@ export default function IncidentPage() {
       // 50 MB is the project's storage ceiling, and a long clip blows past it.
       return say(/exceed|too large|413/i.test(up.error.message)
         ? "Fichier trop lourd (max 50 Mo) — filmez plus court."
-        : "Téléversement impossible.", true);
+        : `Téléversement impossible : ${up.error.message}`, true);
     }
     const { data } = await supabase.rpc("loadq_incident_media_add", {
       p_incident: incId, p_kind: kind, p_path: path, p_label: null,
