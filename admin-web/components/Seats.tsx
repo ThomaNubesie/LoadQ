@@ -10,6 +10,7 @@
 //   · the money is LoadQ's, never the driver's — every seat settles to our Interac or
 //     Stripe, and the driver is paid afterwards out of the frozen record.
 // Neither is obvious to someone holding a tablet at Universal Grocery, so both are on screen.
+import { ask, askPrompt } from "@/components/Ask";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { X, CreditCard, Smartphone, UserRound, Check, Trash2, Copy } from "lucide-react";
@@ -122,7 +123,7 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
   };
 
   const markPaid = async (s: Seat, method: "card" | "interac") => {
-    const ref = window.prompt(
+    const ref = await askPrompt(
       method === "interac"
         ? `Virement reçu pour ${s.name ?? "place " + s.seat_no}.\nNuméro de référence Interac :`
         : `Marquer payé à la main pour ${s.name ?? "place " + s.seat_no}.\n` +
@@ -174,14 +175,14 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
 
   const release = async (s: Seat) => {
     if (s.status === "paid") return say("Une place payée ne se libère pas ici — il faut un remboursement.", true);
-    if (!confirm(`Libérer la place ${s.seat_no} (${s.name ?? "sans nom"}) ?`)) return;
+    if (!await ask.confirm(`Libérer la place ${s.seat_no} (${s.name ?? "sans nom"}) ?`)) return;
     const d = await run(() => supabase.rpc("loadq_seat_release", { p_seat: s.id, p_reason: "libérée sur la feuille" }).then((r) => r.data));
     if (!d?.ok) say(errText(d?.error), true);
   };
 
   const depart = async () => {
     const paid = car?.seats.filter((s) => s.status === "paid").length ?? 0;
-    if (!confirm(`Faire partir ${driver} avec ${paid} place(s) payée(s) ?\nLe montant sera figé et ne changera plus.`)) return;
+    if (!await ask.confirm(`Faire partir ${driver} avec ${paid} place(s) payée(s) ?\nLe montant sera figé et ne changera plus.`)) return;
     setBusy(true);
     const { data } = await supabase.rpc("loadq_list_depart", { p_entry: entryId, p_seats: paid });
     setBusy(false);

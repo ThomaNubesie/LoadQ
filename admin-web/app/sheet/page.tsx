@@ -18,6 +18,8 @@
 // It never replaces the line. Drivers also sign themselves in through the app, so
 // every action here touches ONE row; a whole-line replace would delete a
 // self-joined driver mid-load, which has already happened once.
+import { ask, askPrompt, AskHost } from "@/components/Ask";
+import { DriverProfile } from "@/components/DriverProfile";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -126,6 +128,7 @@ export default function SheetPage() {
   return (
     <ThemeCtx.Provider value={THEMES[theme]}>
       <Sheet theme={theme} setTheme={setTheme} />
+      <AskHost />
     </ThemeCtx.Provider>
   );
 }
@@ -133,6 +136,7 @@ export default function SheetPage() {
 function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName) => void }) {
   const C = useC();
   const [me, setMe] = useState<any>(null);
+  const [profileFor, setProfileFor] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
   const [line, setLine] = useState<Line | null>(null);
@@ -221,7 +225,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   );
 
   const cancelUrgence = async (r: Row) => {
-    if (!window.confirm(`Annuler l'urgence de ${r.name} ? Elle ne comptera pas dans sa limite. Il garde le #${r.position}.`)) return;
+    if (!await ask.confirm(`Annuler l'urgence de ${r.name} ? Elle ne comptera pas dans sa limite. Il garde le #${r.position}.`)) return;
     const { data } = await supabase.rpc("loadq_list_urgence_cancel", { p_entry: r.entry_id });
     if (!data?.ok) return say(urgErr(data), { bad: true });
     say(`Urgence annulée pour ${r.name}.`); load();
@@ -236,7 +240,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     const owing = car?.seats.filter((s) => s.status !== "paid").length ?? 0;
     if (owing > 0) { setSeatFor(r); return say(`${owing} place(s) à encaisser avant le départ.`, { bad: true }); }
 
-    if (!confirm(`Rayer ${r.name} ? Cela le marque comme parti.`)) return;
+    if (!await ask.confirm(`Rayer ${r.name} ? Cela le marque comme parti.`)) return;
     setBusy(true);
     const paid = car?.seats.filter((s) => s.status === "paid").length;
     const { data } = await supabase.rpc("loadq_list_depart",
@@ -268,7 +272,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     setSwapFrom(null);
     let code: string | null = null;
     if (!me.is_admin) {
-      code = window.prompt(`Échanger #${a.position} ${a.name} et #${r.position} ${r.name}.\nCode d'autorisation :`);
+      code = await askPrompt(`Échanger #${a.position} ${a.name} et #${r.position} ${r.name}.\nCode d'autorisation :`);
       if (!code) return;
     }
     setBusy(true);
@@ -287,8 +291,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   // next car starts immediately. Writer-gated: if this needed an admin, the
   // line would stall every time Thomas is unreachable.
   const markAbsent = async (r: Row) => {
-    if (!confirm(`Marquer ${r.name} (#${r.position}) ABSENT ?\n\nIl sort de la liste. Un admin pourra le remettre à son retour.`)) return;
-    const note = window.prompt("Note (facultatif) — pourquoi est-il absent ?") || null;
+    if (!await ask.confirm(`Marquer ${r.name} (#${r.position}) ABSENT ?\n\nIl sort de la liste. Un admin pourra le remettre à son retour.`)) return;
+    const note = await askPrompt("Note (facultatif) — pourquoi est-il absent ?") || null;
     setBusy(true);
     const { data } = await supabase.rpc("loadq_list_absent", { p_entry: r.entry_id, p_note: note });
     setBusy(false);
@@ -302,13 +306,13 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   // Putting someone back into a numbered queue takes a place from everyone
   // behind them, so this one needs an admin or the twice-daily code.
   const reinsert = async (a: Absent) => {
-    const to = window.prompt(
+    const to = await askPrompt(
       `Réinsérer ${a.name}.\nIl était au #${a.was_position ?? "?"}.\n\nÀ quel numéro ? (vide = à la fin)`,
       a.was_position ? String(a.was_position) : "");
     if (to === null) return;
     let code: string | null = null;
     if (!me.is_admin) {
-      code = window.prompt("Code d'autorisation (change deux fois par jour) :");
+      code = await askPrompt("Code d'autorisation (change deux fois par jour) :");
       if (!code) return;
     }
     setBusy(true);
@@ -326,11 +330,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   };
 
   const move = async (r: Row) => {
-    const to = window.prompt(`Déplacer ${r.name} du #${r.position} vers quel numéro ?`);
+    const to = await askPrompt(`Déplacer ${r.name} du #${r.position} vers quel numéro ?`);
     if (!to || !/^\d+$/.test(to.trim())) return;
     let code: string | null = null;
     if (!me.is_admin) {
-      code = window.prompt("Code d'autorisation (change deux fois par jour) :");
+      code = await askPrompt("Code d'autorisation (change deux fois par jour) :");
       if (!code) return;
     }
     setBusy(true);
@@ -446,7 +450,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                 </div>
                 <div style={{ padding: "7px 12px", minWidth: 0 }}>
                   <div style={{ fontSize: 16, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {r.name}
+                    <span onClick={() => setProfileFor(r.driver_id)} title="Voir le profil"
+                      style={{ cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3, WebkitTapHighlightColor: "transparent" }}>{r.name}</span>
                     {r.status === "loading" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.green, borderRadius: 5, padding: "2px 7px", marginLeft: 8 }}>EN CHARGEMENT</span>}
                     {r.urgence && <span title="urgence — part avec 3 passagers" style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.red, borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>URGENCE · 3 PLACES</span>}
                     {!r.verified && <span title="non vérifié" style={{ fontSize: 10.5, fontWeight: 800, color: C.amber, background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>NON VÉRIFIÉ</span>}
@@ -493,6 +498,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
 
       <ConcordFooter C={C} />
 
+      {profileFor && <DriverProfile driverId={profileFor} onClose={() => setProfileFor(null)} onChanged={() => load()} />}
       {seatFor && (
         <SeatPanel entryId={seatFor.entry_id} driver={seatFor.name} C={C}
           onClose={() => setSeatFor(null)}

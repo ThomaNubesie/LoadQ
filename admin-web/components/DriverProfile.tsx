@@ -1,0 +1,186 @@
+"use client";
+// Tap a driver's name on the sheet → their profile.
+// Any list writer: view, and change the phone + the vehicle.
+// The lead admin (Thomas): also the name, email, verified and blocked.
+// The database enforces the split (loadq_sheet_driver_update); this only hides what you
+// can't change.
+import { useEffect, useState } from "react";
+import { X, Phone, ShieldCheck, Ban, Star } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { ask } from "@/components/Ask";
+
+type Veh = { id: string; make: string | null; model: string | null; year: number | null; color: string | null;
+  plate: string | null; seats: number | null; is_active: boolean };
+type Drv = { id: string; full_name: string; previous_name: string | null; phone: string | null; email: string | null;
+  avatar_url: string | null; verified: boolean; blocked: boolean; rating_avg: number | null; rating_count: number | null;
+  service_city: string | null; created_at: string };
+
+const ERR: Record<string, string> = {
+  not_a_list_writer: "Vous n'avez pas le droit d'écrire ce registre.",
+  lead_only: "Seul Thomas peut changer le nom, le courriel, la vérification ou le blocage.",
+  bad_phone: "Numéro de téléphone invalide (10 chiffres).",
+  invalid_email: "Adresse courriel invalide.",
+  name_required: "Le nom ne peut pas être vide.",
+  bad_year: "Année invalide.",
+  bad_seats: "Nombre de places invalide (1 à 14).",
+  vehicle_not_found: "Véhicule introuvable.",
+  not_found: "Chauffeur introuvable.",
+};
+
+// Defined at module scope so inputs keep focus while typing.
+const inp = { width: "100%", boxSizing: "border-box", padding: "11px 12px", borderRadius: 10, border: "1.5px solid #D5DAE1",
+  fontSize: 15.5, outline: "none", background: "#fff", color: "#15171C" } as const;
+const ro = { ...inp, background: "#F3F5F8", color: "#59616E", border: "1.5px solid #E6E9EE" } as const;
+const lab = { fontSize: 11.5, fontWeight: 800, color: "#6B7380", letterSpacing: .4, margin: "12px 0 5px" } as const;
+const Field = ({ label, value, onChange, edit, mode }: { label: string; value: string; onChange: (s: string) => void; edit: boolean; mode?: "tel" | "email" | "numeric" }) => (
+  <div><div style={lab}>{label}</div>
+    <input value={value} readOnly={!edit} onChange={(e) => onChange(e.target.value)} inputMode={mode === "numeric" ? "numeric" : mode}
+      style={edit ? inp : ro} /></div>
+);
+const Toggle = ({ full, on, set, label, icon, danger }: { full: boolean; on: boolean; set: (b: boolean) => void; label: string; icon: React.ReactNode; danger?: boolean }) => (
+  <div onClick={() => full && set(!on)} style={{ flex: 1, display: "flex", alignItems: "center", gap: 8, padding: "11px 12px", borderRadius: 10,
+    border: `1.5px solid ${on ? (danger ? "#C62828" : "#1F8A4C") : "#D5DAE1"}`, background: on ? (danger ? "#FDECEC" : "#EAF6EF") : "#fff",
+    cursor: full ? "pointer" : "default", opacity: full ? 1 : .7, fontWeight: 700, fontSize: 14, WebkitTapHighlightColor: "transparent" }}>
+    {icon}{label}: {on ? "oui" : "non"}
+  </div>
+);
+
+
+export function DriverProfile({ driverId, onClose, onChanged }: { driverId: string; onClose: () => void; onChanged: () => void }) {
+  const [level, setLevel] = useState<"full" | "basic">("basic");
+  const [d, setD] = useState<Drv | null>(null);
+  const [vehs, setVehs] = useState<Veh[]>([]);
+  const [vid, setVid] = useState<string | null>(null);
+  const [f, setF] = useState({ full_name: "", phone: "", email: "", verified: false, blocked: false });
+  const [v, setV] = useState({ make: "", model: "", year: "", color: "", plate: "", seats: "" });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+
+  const pickVeh = (list: Veh[], id: string | null) => {
+    const x = list.find((y) => y.id === id) ?? list[0];
+    setVid(x?.id ?? null);
+    setV(x ? { make: x.make ?? "", model: x.model ?? "", year: x.year ? String(x.year) : "", color: x.color ?? "",
+      plate: x.plate ?? "", seats: x.seats ? String(x.seats) : "" } : { make: "", model: "", year: "", color: "", plate: "", seats: "" });
+  };
+
+  const load = async (keepVid?: string | null) => {
+    const { data } = await supabase.rpc("loadq_sheet_driver_get", { p_driver: driverId });
+    if (!data?.ok) { setMsg({ t: ERR[data?.error] ?? "Impossible de charger le profil.", bad: true }); return; }
+    setLevel(data.level); setD(data.driver); setVehs(data.vehicles ?? []);
+    setF({ full_name: data.driver.full_name ?? "", phone: data.driver.phone ?? "", email: data.driver.email ?? "",
+      verified: !!data.driver.verified, blocked: !!data.driver.blocked });
+    pickVeh(data.vehicles ?? [], keepVid ?? null);
+  };
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [driverId]);
+
+  const full = level === "full";
+
+  const save = async () => {
+    if (!d) return;
+    const body: Record<string, unknown> = {};
+    if (f.phone.trim() !== (d.phone ?? "")) body.phone = f.phone;
+    if (full) {
+      if (f.full_name.trim() !== d.full_name) body.full_name = f.full_name;
+      if (f.email.trim().toLowerCase() !== (d.email ?? "")) body.email = f.email;
+      if (f.verified !== d.verified) body.verified = f.verified;
+      if (f.blocked !== d.blocked) {
+        if (f.blocked && !await ask.confirm(`Bloquer ${d.full_name} ? Il ne pourra plus utiliser LoadQ.`, { danger: true, ok: "Bloquer" })) return;
+        body.blocked = f.blocked;
+      }
+    }
+    const cur = vehs.find((x) => x.id === vid);
+    if (cur) {
+      const was = { make: cur.make ?? "", model: cur.model ?? "", year: cur.year ? String(cur.year) : "", color: cur.color ?? "",
+        plate: cur.plate ?? "", seats: cur.seats ? String(cur.seats) : "" };
+      if (JSON.stringify(was) !== JSON.stringify(v)) body.vehicle = v;
+    }
+    if (!Object.keys(body).length) { setMsg({ t: "Aucun changement." }); return; }
+    setBusy(true);
+    const { data, error } = await supabase.rpc("loadq_sheet_driver_update", { p_driver: d.id, p_vehicle: vid, p_body: body });
+    setBusy(false);
+    if (error || !data?.ok) { setMsg({ t: ERR[data?.error] ?? "Enregistrement impossible.", bad: true }); return; }
+    setMsg({ t: "Enregistré." });
+    await load(vid); onChanged();
+  };
+
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(0,0,0,.45)", display: "flex",
+      alignItems: "center", justifyContent: "center", padding: 14 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", color: "#15171C", borderRadius: 16,
+        width: "min(620px, 100%)", maxHeight: "92vh", overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "15px 18px", borderBottom: "1px solid #E6E9EE",
+          position: "sticky", top: 0, background: "#fff", zIndex: 1 }}>
+          {d?.avatar_url
+            ? <img src={d.avatar_url} alt="" style={{ width: 48, height: 48, borderRadius: 24, objectFit: "cover" }} />
+            : <div style={{ width: 48, height: 48, borderRadius: 24, background: "#FF8A1A", color: "#fff", fontWeight: 800, fontSize: 19,
+                display: "flex", alignItems: "center", justifyContent: "center" }}>{(d?.full_name ?? "?").slice(0, 1)}</div>}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 18, fontWeight: 800 }}>{d?.full_name ?? "…"}</div>
+            <div style={{ fontSize: 12.5, color: "#6B7380", marginTop: 2, display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {d?.rating_count ? <span><Star size={12} /> {Number(d.rating_avg).toFixed(1)} ({d.rating_count})</span> : null}
+              {d?.service_city && <span>{d.service_city}</span>}
+              {d && <span>membre depuis {new Date(d.created_at).toLocaleDateString("fr-CA")}</span>}
+              {d?.previous_name && <span>ancien nom : {d.previous_name}</span>}
+            </div>
+          </div>
+          <span onClick={onClose} style={{ cursor: "pointer", color: "#8A909C", padding: 6 }}><X size={22} /></span>
+        </div>
+
+        {d && (
+          <div style={{ padding: "4px 18px 18px" }}>
+            <div style={{ fontSize: 12, color: full ? "#1F8A4C" : "#6B7380", fontWeight: 700, marginTop: 10 }}>
+              {full ? "Accès complet" : "Vous pouvez modifier le téléphone et le véhicule."}
+            </div>
+
+            <Field label="NOM" value={f.full_name} onChange={(s) => setF({ ...f, full_name: s })} edit={full} />
+            <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
+              <div style={{ flex: 1 }}><Field label="TÉLÉPHONE" value={f.phone} onChange={(s) => setF({ ...f, phone: s })} edit mode="tel" /></div>
+              {d.phone && <a href={`tel:${d.phone}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#1F8A4C", color: "#fff",
+                borderRadius: 10, padding: "12px 14px", fontWeight: 800, textDecoration: "none" }}><Phone size={15} /> Appeler</a>}
+            </div>
+            <Field label="COURRIEL" value={f.email} onChange={(s) => setF({ ...f, email: s })} edit={full} mode="email" />
+
+            <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+              <Toggle full={full} on={f.verified} set={(b) => setF({ ...f, verified: b })} label="Vérifié" icon={<ShieldCheck size={16} />} />
+              <Toggle full={full} on={f.blocked} set={(b) => setF({ ...f, blocked: b })} label="Bloqué" icon={<Ban size={16} />} danger />
+            </div>
+
+            <div style={{ ...lab, marginTop: 18, fontSize: 12.5, color: "#15171C" }}>VÉHICULE</div>
+            {vehs.length > 1 && (
+              <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 4 }}>
+                {vehs.map((x) => (
+                  <span key={x.id} onClick={() => pickVeh(vehs, x.id)} style={{ padding: "7px 11px", borderRadius: 9, fontSize: 13, fontWeight: 700,
+                    cursor: "pointer", border: `1.5px solid ${x.id === vid ? "#FF8A1A" : "#D5DAE1"}`, background: x.id === vid ? "#FFF4EA" : "#fff" }}>
+                    {[x.make, x.model].filter(Boolean).join(" ") || "Véhicule"} {x.plate ? `· ${x.plate}` : ""}{x.is_active ? " ✓" : ""}
+                  </span>
+                ))}
+              </div>
+            )}
+            {vid ? (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", columnGap: 10 }}>
+                <Field label="MARQUE" value={v.make} onChange={(s) => setV({ ...v, make: s })} edit />
+                <Field label="MODÈLE" value={v.model} onChange={(s) => setV({ ...v, model: s })} edit />
+                <Field label="ANNÉE" value={v.year} onChange={(s) => setV({ ...v, year: s })} edit mode="numeric" />
+                <Field label="COULEUR" value={v.color} onChange={(s) => setV({ ...v, color: s })} edit />
+                <Field label="PLAQUE" value={v.plate} onChange={(s) => setV({ ...v, plate: s })} edit />
+                <Field label="PLACES" value={v.seats} onChange={(s) => setV({ ...v, seats: s })} edit mode="numeric" />
+              </div>
+            ) : <div style={{ fontSize: 13.5, color: "#6B7380" }}>Aucun véhicule enregistré.</div>}
+
+            {msg && <div style={{ marginTop: 14, padding: "10px 12px", borderRadius: 10, fontSize: 14,
+              background: msg.bad ? "#FDECEC" : "#EAF6EF", color: msg.bad ? "#991B1B" : "#1F5F3A" }}>{msg.t}</div>}
+
+            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+              <button onClick={onClose} style={{ flex: 1, padding: "14px 0", borderRadius: 12, border: "1.5px solid #D5DAE1",
+                background: "#fff", fontWeight: 800, fontSize: 15.5, color: "#3A4150" }}>Fermer</button>
+              <button disabled={busy} onClick={save} style={{ flex: 2, padding: "14px 0", borderRadius: 12, border: 0,
+                background: "#FF8A1A", color: "#fff", fontWeight: 800, fontSize: 15.5, opacity: busy ? .6 : 1 }}>
+                {busy ? "…" : "Enregistrer"}</button>
+            </div>
+          </div>
+        )}
+        {!d && msg && <div style={{ padding: 18, color: "#991B1B" }}>{msg.t}</div>}
+      </div>
+    </div>
+  );
+}
