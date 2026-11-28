@@ -24,6 +24,8 @@ const KIND: Record<string, { fr: string; color: string }> = {
   seat_release: { fr: "Place libérée", color: "#B45309" }, incident: { fr: "Rapport d'incident", color: "#C62828" },
   incident_sent: { fr: "Rapport envoyé", color: "#C62828" }, onboard: { fr: "Nouveau chauffeur inscrit", color: "#2563EB" },
   profile_edit: { fr: "Profil modifié", color: "#4A5260" }, doc_submit: { fr: "Document photographié", color: "#4A5260" },
+  ottawa_label: { fr: "Étiquette Ottawa", color: "#1D4ED8" }, rollcall: { fr: "Mise à jour de 14 h", color: "#FF8A1A" },
+  absent_1400: { fr: "Retiré à 14 h", color: "#B45309" }, ottawa_back: { fr: "Ottawa en fin de file", color: "#1D4ED8" },
 };
 const DOC: Record<string, string> = { drivers_license: "permis", insurance: "assurance", registration: "immatriculation",
   police_record_check: "vérif. policière", driving_record: "relevé de conduite", charges_declaration: "déclaration", safety_certificate: "certificat de sécurité" };
@@ -42,6 +44,9 @@ function detail(e: Ev) {
     case "urgence": return `${e.driver ?? "?"} · ${e.from ? `#${e.from} → ` : ""}#${e.to ?? "?"}${e.note ? ` · ${e.note}` : ""}`;
     case "seat_sold": return `${e.other ?? "passager"} dans la voiture de ${e.driver ?? "?"}${e.seats ? ` · place ${e.seats}` : ""}${e.note ? ` · ${e.note}` : ""}`;
     case "seat_paid": case "seat_release": return `${e.driver ?? "?"}${e.seats ? ` · place ${e.seats}` : ""}${e.note ? ` · ${e.note}` : ""}`;
+    case "ottawa_label": return `${e.driver ?? "?"} · ${e.note ?? ""}`;
+    case "rollcall": return `${e.seats ?? 0} dans la file · ${e.note ?? ""}`;
+    case "absent_1400": return `${e.driver ?? "?"}${e.from ? ` · était #${e.from}` : ""}`;
     case "doc_submit": return `${e.driver ?? "?"} · ${DOC[e.note ?? ""] ?? e.note ?? ""}`;
     case "profile_edit": return `${e.driver ?? "?"}${e.note ? ` · ${e.note.replace("full_name", "nom").replace("phone", "téléphone").replace("vehicle", "véhicule").replace("verified", "vérifié").replace("blocked", "bloqué").replace("email", "courriel")}` : ""}`;
     default: return [e.driver, e.note].filter(Boolean).join(" · ");

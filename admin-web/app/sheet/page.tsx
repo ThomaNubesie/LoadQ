@@ -142,6 +142,10 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [lines, setLines] = useState<Line[]>([]);
   const [line, setLine] = useState<Line | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  // Ottawa label per driver (UG → Montréal daily rules) and the 14:00 roll call state.
+  const [ottawa, setOttawa] = useState<Record<string, { ottawa: boolean }>>({});
+  const [roll, setRoll] = useState<any>(null);
+  const [rollOpen, setRollOpen] = useState(false);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [absent, setAbsent] = useState<Absent[]>([]);
   const [busy, setBusy] = useState(false);
@@ -195,12 +199,21 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       supabase.rpc("loadq_sheet_seats", { p_zone: line.zone_id, p_dest: line.destination }),
     ]);
     setRows((data ?? []) as Row[]);
+    const ids = ((data ?? []) as Row[]).map((r) => r.driver_id);
+    const [{ data: ot }, { data: rc }] = await Promise.all([
+      ids.length ? supabase.rpc("loadq_ottawa_flags", { p_ids: ids }) : Promise.resolve({ data: {} } as any),
+      supabase.rpc("loadq_rollcall_state", { p_zone: line.zone_id, p_dest: line.destination }),
+    ]);
+    setOttawa(ot ?? {});
+    setRoll(rc?.ok && rc.applies ? rc : null);
     setReqs((rq ?? []) as Req[]);
     setAbsent((ab ?? []) as Absent[]);
     setSeats(st?.ok ? new Map((st.cars as CarSeats[]).map((c) => [c.entry_id, c])) : new Map());
   }, [line]);
 
   useEffect(() => { load(); }, [load]);
+  // The 14:00 window opens on the clock, not on a data change: re-check every minute.
+  useEffect(() => { const t = setInterval(() => load(), 60_000); return () => clearInterval(t); }, [load]);
 
   // The sheet is shared: someone else may add, and drivers sign themselves in.
   useEffect(() => {
@@ -386,6 +399,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 13, fontSize: 13.5 }}>
             {!online && <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.22)", borderRadius: 8, padding: "5px 10px", fontWeight: 700 }}><WifiOff size={14} /> hors ligne</span>}
             <span style={{ opacity: .9 }}>{new Date().toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long" })}</span>
+            {roll?.open && (
+              <span onClick={() => setRollOpen(true)} title="Mise à jour de 14 h"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", background: "#FF8A1A", color: "#fff", borderRadius: 8, padding: "5px 11px", fontWeight: 800 }}>
+                14 h · Mise à jour</span>
+            )}
             {me.is_admin && <AdminCode />}
             <ThemeSwitch theme={theme} setTheme={setTheme} />
             <RefreshCw size={17} style={{ cursor: "pointer", opacity: busy ? .4 : .9 }} onClick={load} />
@@ -473,6 +491,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                       style={{ cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3, WebkitTapHighlightColor: "transparent" }}>{r.name}</span>
                     {r.status === "loading" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.green, borderRadius: 5, padding: "2px 7px", marginLeft: 8 }}>EN CHARGEMENT</span>}
                     {r.urgence && <span title="urgence — part avec 3 passagers" style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.red, borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>URGENCE · 3 PLACES</span>}
+                    {ottawa[r.driver_id]?.ottawa && <span title="Ottawa — passe en fin de file à 19 h (sauf s'il charge)" style={{ fontSize: 10.5, fontWeight: 800, color: "#1D4ED8", background: "#E6EEFF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>OTTAWA</span>}
                     {!r.verified && <span title="non vérifié" style={{ fontSize: 10.5, fontWeight: 800, color: C.amber, background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>NON VÉRIFIÉ</span>}
                   </div>
                   <div style={{ fontSize: 13, color: C.ink2, marginTop: 1 }}>
@@ -517,6 +536,9 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
 
       <ConcordFooter C={C} />
 
+      {rollOpen && roll && line && <RollCall zone={line.zone_id} dest={line.destination} state={roll}
+        onClose={() => setRollOpen(false)} onChanged={load}
+        onDone={(m) => { setRollOpen(false); say(m); load(); }} />}
       {profileFor && <DriverProfile driverId={profileFor} onClose={() => setProfileFor(null)} onChanged={() => load()} />}
       {seatFor && (
         <SeatPanel entryId={seatFor.entry_id} driver={seatFor.name} C={C}
@@ -984,6 +1006,85 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
           <div onClick={onClose} style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: "13px 22px", fontWeight: 800, fontSize: 14.5, color: C.ink2, cursor: "pointer" }}>Annuler</div>
           <div onClick={busy ? undefined : submit} style={{ background: C.rule, color: "#fff", borderRadius: 10, padding: "13px 22px", fontWeight: 800, fontSize: 14.5, cursor: "pointer", opacity: busy ? .6 : 1 }}>
             {busy ? "Création…" : `Créer et ajouter au #${nextPos}`}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- 14:00 roll call ---------------------------- */
+// From 13:45: everyone on the line, pre-ticked by the app's GPS (at the lot, fix under 15 min).
+// The writer corrects; from 14:00 they confirm, and everyone who joined before 14:00 and is not
+// ticked comes off. Loading and paused drivers are never removed. If nobody confirms, it runs
+// on its own at 14:15.
+function RollCall({ zone, dest, state, onClose, onChanged, onDone }: {
+  zone: string; dest: string; state: any; onClose: () => void; onChanged: () => void; onDone: (m: string) => void;
+}) {
+  const C = useC();
+  const [busy, setBusy] = useState(false);
+  const entries: any[] = state.entries ?? [];
+  const subj = entries.filter((e) => e.subject);
+  const gone = subj.filter((e) => !e.present);
+  const mark = async (e: any, v: boolean) => {
+    await supabase.rpc("loadq_rollcall_mark_set", { p_entry: e.entry_id, p_present: v });
+    onChanged();
+  };
+  const run = async () => {
+    if (!await ask.confirm(gone.length
+      ? `Retirer ${gone.length} chauffeur(s) absent(s) :\n${gone.map((g) => `#${g.position} ${g.name}`).join("\n")}\n\nLa file sera renumérotée dans le même ordre.`
+      : "Personne n'est absent. Confirmer la mise à jour et renuméroter la file ?", { danger: gone.length > 0, ok: "Confirmer" })) return;
+    setBusy(true);
+    const { data } = await supabase.rpc("loadq_rollcall_run", { p_zone: zone, p_dest: dest });
+    setBusy(false);
+    if (!data?.ok) return onDone(data?.error === "too_early" ? "Pas avant 14 h." : data?.error === "already_done" ? "Déjà faite aujourd'hui." : "Mise à jour impossible.");
+    onDone(`Mise à jour de 14 h faite — ${data.removed.length} retiré(s), ${data.kept} dans la file.`);
+  };
+  const t = (x: string) => String(x).slice(0, 5).replace(":", " h ");
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 70, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16, overflow: "auto" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: C.sheet, color: C.ink, borderRadius: 16, width: "min(640px, 100%)", marginTop: 20 }}>
+        <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.line}`, display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 19, fontWeight: 800 }}>Mise à jour de 14 h</div>
+            <div style={{ fontSize: 13, color: C.ink2, marginTop: 2 }}>
+              Cochez qui est là. Les non cochés inscrits avant 14 h seront retirés. Automatique à {t(state.auto_at)} si personne ne confirme.
+            </div>
+          </div>
+          <X size={22} style={{ cursor: "pointer", color: C.faint }} onClick={onClose} />
+        </div>
+        <div>
+          {entries.map((e) => {
+            const locked = !e.subject;
+            return (
+              <div key={e.entry_id} onClick={() => !locked && mark(e, !e.present)}
+                style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 20px", borderBottom: `1px solid ${C.ruleSoft}`,
+                  cursor: locked ? "default" : "pointer", background: e.subject && !e.present ? "#FDF1EF" : "transparent", WebkitTapHighlightColor: "transparent" }}>
+                <span style={{ width: 30, textAlign: "center", fontWeight: 800, color: C.rule }}>{e.position}</span>
+                <span style={{ width: 24, height: 24, borderRadius: 6, flexShrink: 0, boxSizing: "border-box", display: "inline-flex", alignItems: "center", justifyContent: "center",
+                  border: `2px solid ${e.present ? C.green : "#C9C4BC"}`, background: e.present ? C.green : "transparent", color: "#fff", opacity: locked ? .45 : 1 }}>
+                  {e.present ? <Check size={15} /> : null}</span>
+                <span style={{ flex: 1, minWidth: 0, fontWeight: 700 }}>{e.name}
+                  <span style={{ fontWeight: 500, color: C.ink2, fontSize: 12.5 }}>
+                    {e.status === "loading" ? " · en chargement" : e.status === "paused" ? " · en pause" : !e.subject ? " · après 14 h — gardé" : ""}
+                  </span>
+                </span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: e.gps ? C.green : C.faint }}>
+                  {e.gps ? "GPS : au lot" : e.gps_age_min == null ? "pas de GPS" : `GPS : ailleurs (${e.gps_age_min} min)`}
+                  {e.manual !== null && e.manual !== undefined ? " · corrigé" : ""}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ padding: "14px 20px", display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ flex: 1, fontSize: 14, color: gone.length ? C.red : C.ink2, fontWeight: 700 }}>
+            {gone.length ? `${gone.length} seront retirés` : "Tout le monde est là"}
+          </span>
+          <div onClick={() => !busy && state.can_run && run()}
+            style={{ padding: "13px 20px", borderRadius: 11, fontWeight: 800, color: "#fff", cursor: state.can_run ? "pointer" : "default",
+              background: state.can_run ? C.rule : "#C9C4BC" }}>
+            {busy ? "…" : state.can_run ? "Confirmer la mise à jour" : `Disponible à ${t(state.runs_at)}`}
           </div>
         </div>
       </div>

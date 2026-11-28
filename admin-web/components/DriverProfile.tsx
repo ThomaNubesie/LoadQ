@@ -53,6 +53,7 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   const [vehs, setVehs] = useState<Veh[]>([]);
   const [docs, setDocs] = useState<{ doc_type: string; label: string; status: string; expired: boolean; expires_on: string | null; notes: string | null }[]>([]);
   const [upFor, setUpFor] = useState<string | null>(null);
+  const [ott, setOtt] = useState<{ ottawa: boolean; manual: boolean | null; auto: boolean } | null>(null);
   const [vid, setVid] = useState<string | null>(null);
   const [f, setF] = useState({ full_name: "", phone: "", email: "", verified: false, blocked: false });
   const [v, setV] = useState({ make: "", model: "", year: "", color: "", plate: "", seats: "" });
@@ -69,6 +70,7 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   const load = async (keepVid?: string | null) => {
     const { data } = await supabase.rpc("loadq_sheet_driver_get", { p_driver: driverId });
     if (!data?.ok) { setMsg({ t: ERR[data?.error] ?? "Impossible de charger le profil.", bad: true }); return; }
+    supabase.rpc("loadq_ottawa_flags", { p_ids: [driverId] }).then(({ data: o }) => setOtt(o?.[driverId] ?? null));
     setLevel(data.level); setD(data.driver); setVehs(data.vehicles ?? []); setDocs(data.docs ?? []);
     setF({ full_name: data.driver.full_name ?? "", phone: data.driver.phone ?? "", email: data.driver.email ?? "",
       verified: !!data.driver.verified, blocked: !!data.driver.blocked });
@@ -77,6 +79,13 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [driverId]);
 
   const full = level === "full";
+
+  // Ottawa label: null = automatic (UG only in the last 30 days), true/false = a writer's choice.
+  const setOttawa = async (v: boolean | null) => {
+    const { data } = await supabase.rpc("loadq_set_ottawa", { p_driver: driverId, p_value: v });
+    if (!data?.ok) { setMsg({ t: "Étiquette Ottawa : modification impossible.", bad: true }); return; }
+    setOtt({ ottawa: data.ottawa, manual: data.manual, auto: data.auto }); onChanged();
+  };
 
   // Photograph one document straight from the profile (e.g. the registration brought later).
   const addDoc = async (docType: string, file: File) => {
@@ -156,6 +165,15 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
             <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
               <Toggle full={full} on={f.verified} set={(b) => setF({ ...f, verified: b })} label="Vérifié" icon={<ShieldCheck size={16} />} />
               <Toggle full={full} on={f.blocked} set={(b) => setF({ ...f, blocked: b })} label="Bloqué" icon={<Ban size={16} />} danger />
+            </div>
+
+            <div style={{ ...lab, marginTop: 18, fontSize: 12.5, color: "#15171C" }}>OTTAWA · {ott?.ottawa ? "oui" : "non"} <span style={{ fontWeight: 600, color: "#8A909C" }}>— passe en fin de file à 19 h, sauf s'il charge</span></div>
+            <div style={{ display: "flex", gap: 8 }}>
+              {([[null, `Auto (${ott?.auto ? "oui" : "non"})`], [true, "Oui"], [false, "Non"]] as [boolean | null, string][]).map(([v, label]) => {
+                const on = (ott?.manual ?? null) === v;
+                return <span key={String(v)} onClick={() => setOttawa(v)} style={{ flex: 1, textAlign: "center", padding: "10px 0", borderRadius: 10, cursor: "pointer", fontWeight: 800, fontSize: 14,
+                  border: `1.5px solid ${on ? "#1D4ED8" : "#D5DAE1"}`, background: on ? "#E6EEFF" : "#fff", color: on ? "#1D4ED8" : "#3A4150", WebkitTapHighlightColor: "transparent" }}>{label}</span>;
+              })}
             </div>
 
             <div style={{ ...lab, marginTop: 18, fontSize: 12.5, color: "#15171C" }}>VÉHICULE</div>
