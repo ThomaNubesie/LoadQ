@@ -31,7 +31,7 @@ const C = {
   green: "#1F8A55", red: "#B4431F", blue: "#2F5BA3", auto: "#F6FBF8",
 };
 
-type Media = { id: string; kind: "photo" | "video"; path: string; label: string | null; taken_at: string; bytes: number | null };
+type Media = { id: string; kind: "photo" | "video"; path: string; label: string | null; taken_at: string; bytes: number | null; url?: string };
 type Recip = { id: string; label: string; email: string; default_on: boolean };
 type Recent = {
   id: string; incident_no: string; occurred_at: string; plate: string | null; car: string | null;
@@ -56,6 +56,19 @@ export default function IncidentPage() {
     description: "", recorded_by_name: "",
   });
   const [media, setMedia] = useState<Media[]>([]);
+  const [viewing, setViewing] = useState<Media | null>(null);
+  // Thumbnails: a just-taken file is shown from the tablet's own copy (instant, no network);
+  // anything without one gets a short-lived signed link from the private bucket.
+  useEffect(() => {
+    const missing = media.filter((m) => !m.url);
+    if (!missing.length) return;
+    (async () => {
+      for (const m of missing) {
+        const { data } = await supabase.storage.from("incident-media").createSignedUrl(m.path, 3600);
+        if (data?.signedUrl) setMedia((all) => all.map((x) => x.id === m.id ? { ...x, url: data.signedUrl } : x));
+      }
+    })();
+  }, [media]);
   const [recips, setRecips] = useState<Recip[]>([]);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [newMail, setNewMail] = useState("");
@@ -146,7 +159,7 @@ export default function IncidentPage() {
     });
     setBusy(false);
     if (!data?.ok) return say("Fichier téléversé mais non enregistré.", true);
-    setMedia((m) => [...m, { id: data.id, kind, path, label: null, taken_at: new Date().toISOString(), bytes: file.size }]);
+    setMedia((m) => [...m, { id: data.id, kind, path, label: null, taken_at: new Date().toISOString(), bytes: file.size, url: URL.createObjectURL(file) }]);
   };
 
   const addRecipient = async () => {
@@ -278,7 +291,13 @@ export default function IncidentPage() {
           <Shot onClick={() => videoIn.current?.click()} bg={C.red} icon={<Video size={28} />}
             t="Enregistrer une vidéo" s="Max 50 Mo · filmez court" disabled={!online} />
           {media.map((m) => (
-            <div key={m.id} style={{ width: 146, height: 110, borderRadius: 10, border: `1px solid ${C.line}`, background: m.kind === "video" ? "#332f2a" : "#E7E1D6", position: "relative", overflow: "hidden" }}>
+            <div key={m.id} onClick={() => setViewing(m)} title="Toucher pour agrandir"
+              style={{ width: 146, height: 110, borderRadius: 10, border: `1px solid ${C.line}`, background: m.kind === "video" ? "#332f2a" : "#E7E1D6", position: "relative", overflow: "hidden", cursor: "pointer", WebkitTapHighlightColor: "transparent" }}>
+              {m.url && m.kind === "photo" && <img src={m.url} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
+              {m.url && m.kind === "video" && <video src={m.url + "#t=0.1"} muted playsInline preload="metadata" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
+              {m.kind === "video" && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div style={{ width: 38, height: 38, borderRadius: 19, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div style={{ width: 0, height: 0, borderTop: "8px solid transparent", borderBottom: "8px solid transparent", borderLeft: "13px solid #fff", marginLeft: 3 }} /></div></div>}
               {m.kind === "video" && <div style={{ position: "absolute", top: 6, left: 6, background: C.red, color: "#fff", fontSize: 9, fontWeight: 800, borderRadius: 4, padding: "2px 6px" }}>VIDÉO</div>}
               <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,.62)", color: "#fff", fontSize: 9.5, padding: "4px 6px" }}>
                 {new Date(m.taken_at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
@@ -287,6 +306,23 @@ export default function IncidentPage() {
             </div>
           ))}
         </div>
+
+        {viewing && (
+          <div onClick={() => setViewing(null)} style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.92)",
+            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 16 }}>
+            <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: "100%", maxHeight: "82vh", display: "flex" }}>
+              {!viewing.url ? <div style={{ color: "#fff" }}>Chargement…</div>
+                : viewing.kind === "photo"
+                  ? <img src={viewing.url} alt="" style={{ maxWidth: "100%", maxHeight: "82vh", objectFit: "contain", borderRadius: 8 }} />
+                  : <video src={viewing.url} controls autoPlay playsInline style={{ maxWidth: "100%", maxHeight: "82vh", borderRadius: 8, background: "#000" }} />}
+            </div>
+            <div style={{ color: "#ddd", fontSize: 13.5, marginTop: 12 }}>
+              {viewing.kind === "video" ? "Vidéo" : "Photo"} · {new Date(viewing.taken_at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              {viewing.bytes ? ` · ${(viewing.bytes / 1048576).toFixed(1)} Mo` : ""}
+            </div>
+            <div onClick={() => setViewing(null)} style={{ marginTop: 14, background: "#fff", color: "#111", borderRadius: 10, padding: "11px 26px", fontWeight: 800, cursor: "pointer" }}>Fermer</div>
+          </div>
+        )}
 
         <SecBar top>ENVOI — SEND</SecBar>
         <div style={{ margin: "14px 20px 0", background: "#F4F7FB", border: "1px solid #DCE5F0", borderRadius: 12, padding: "15px 17px" }}>
