@@ -4,9 +4,9 @@ import type { Metadata, Viewport } from "next";
 // writer gets a full-screen app, not a tab. themeColor paints the status bar in
 // the LoadQ orange so it does not show a white strip above the header.
 export const metadata: Metadata = {
-  title: "LOAD Q — Feuille du jour",
+  title: "LOADQ — Feuille du jour",
   description: "La feuille de file d'attente quotidienne, pour la tablette au point de départ.",
-  appleWebApp: { capable: true, title: "LOAD Q", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "LOADQ", statusBarStyle: "black-translucent" },
   robots: { index: false, follow: false },   // operational tool, never indexed
 };
 
