@@ -698,7 +698,10 @@ function AddRow({ line, nextPos, disabled, onAdded, onNew, onUrgence }: {
     setBusy(true);
     const { data } = await supabase.rpc("loadq_list_add", {
       p_zone: line.zone_id, p_dest: line.destination, p_driver: h.driver_id,
-      p_vehicle: vehicleId ?? null, p_pos: nextPos,
+      // null = the database puts them at the END of the line as it stands now. Never send the
+      // tablet's own guess: if the list had not loaded yet it was "0 + 1" and the driver went to
+      // #1 and started loading (Dolly, 2026-11-28 16:59).
+      p_vehicle: vehicleId ?? null, p_pos: null,
     });
     setBusy(false); setQ(""); setHits([]); setSearched(false);
     box.current?.focus();
@@ -901,7 +904,7 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
 
     const { data, error } = await supabase.functions.invoke("loadq-onboard-driver", {
       body: {
-        zone: line.zone_id, dest: line.destination, position: nextPos,
+        zone: line.zone_id, dest: line.destination, position: null,   // end of the line, decided by the database
         name: f.name.trim(), phone: f.phone.trim() || null, email: f.email.trim(),
         make: f.make.trim() || null, model: f.model.trim() || null, color: f.color.trim() || null,
         seats: Number(f.seats), plate: f.plate.trim() || null,
