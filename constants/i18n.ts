@@ -974,6 +974,7 @@ export const STRINGS = {
     raffleSelfJoinBlocked:    "The morning raffle is building this line. Joining opens at {time}.",
     // Raffle admin panel
     raffleAdminTitle:         "Raffle control",
+    raffleLockAdminLink:      "Admins only: Raffle control ›",
     raffleAdminLeadChip:      "Lead admin",
     raffleAdminAdminChip:     "Admin",
     raffleAdminStatus:        "Status",
@@ -1985,6 +1986,7 @@ export const STRINGS = {
     raffleSelfJoinBlocked:    "Le tirage du matin forme cette file. On peut s’y joindre à partir de {time}.",
     // Panneau admin du tirage
     raffleAdminTitle:         "Contrôle du tirage",
+    raffleLockAdminLink:      "Administrateurs seulement : Contrôle du tirage ›",
     raffleAdminLeadChip:      "Admin principal",
     raffleAdminAdminChip:     "Admin",
     raffleAdminStatus:        "Statut",

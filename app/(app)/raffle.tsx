@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, TextInput, Animated, Easing } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Dices, MapPin, Clock, ShieldCheck, Lock, Check } from "lucide-react-native";
@@ -50,7 +50,10 @@ function errMessage(t: TFn, code?: string): string {
 
 export default function Raffle() {
   const { t } = useStrings();
+  const router = useRouter();
   const [st, setSt] = useState<RaffleStatus | null>(null);
+  // Same rule as hooks/useRaffleLock: while the raffle runs, this is the only driver screen.
+  const raffleLocked = !!st && !st.error && !st.test_mode && ["checkin", "sealing", "draw"].includes(String(st.phase ?? ""));
   const [loading, setLoading] = useState(true);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -269,8 +272,14 @@ export default function Raffle() {
             </View>
           </View>
         )}
+        {raffleLocked && st?.is_admin && (
+          <TouchableOpacity onPress={() => router.push("/(app)/admin-raffle" as never)} style={{ marginTop: 22, paddingVertical: 10, alignItems: "center", borderTopWidth: 0.5, borderTopColor: Colors.border }}>
+            <Text style={{ fontSize: 12, color: Colors.t2 }}>{t.raffleLockAdminLink}</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
-      <BottomNav />
+      {/* Raffle-only mode: no navigation away while the raffle runs (see useRaffleLock). */}
+      {!raffleLocked && <BottomNav />}
     </View>
   );
 }
