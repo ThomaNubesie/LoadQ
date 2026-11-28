@@ -17,11 +17,13 @@ create table if not exists public.loadq_daily_rules (
   rollcall_at      time not null default '14:00',
   rollcall_auto_at time not null default '14:15',
   ottawa_back_at   time not null default '19:00',
+  auto_from        date,                -- the 14:15 automatic run starts on this date (writer-confirmed only before)
   enabled          boolean not null default true,
   primary key (zone_id, destination)
 );
 alter table public.loadq_daily_rules enable row level security;
-insert into public.loadq_daily_rules (zone_id, destination) values ('ottawa-universal-grocery', 'montreal')
+-- Thomas 2026-11-28: writer-confirmed only on Sun Nov 29; automatic fallback from Mon Nov 30.
+insert into public.loadq_daily_rules (zone_id, destination, auto_from) values ('ottawa-universal-grocery', 'montreal', '2026-11-30')
 on conflict do nothing;
 
 create table if not exists public.loadq_driver_home (
@@ -294,7 +296,7 @@ begin
     tz := coalesce((select timezone from public.zones where id = r.zone_id), 'America/Toronto');
     now_l := now() at time zone tz; today := now_l::date;
     -- 14:15 fallback: nobody confirmed the 14:00 update (only until 16:00, never the next morning)
-    if now_l::time >= r.rollcall_auto_at and now_l::time < time '16:00'
+    if now_l::time >= r.rollcall_auto_at and now_l::time < time '16:00' and (r.auto_from is null or today >= r.auto_from)
        and not exists (select 1 from public.loadq_daily_run where service_date = today and zone_id = r.zone_id
                          and destination = r.destination and kind = 'rollcall') then
       out := out || jsonb_build_object('rollcall', public.loadq__rollcall_exec(r.zone_id, r.destination, true));
