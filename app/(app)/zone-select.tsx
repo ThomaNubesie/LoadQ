@@ -10,6 +10,7 @@ import {
   detectUserRegion, getZonesByRegion, getDistanceKm
 } from "../../constants/zones";
 import { useZones } from "../../hooks/useZones";
+import { tryGetUserLocation } from "../../utils/gpsTimeout";
 import { ArrowLeft, MapPin, Lock, ArrowRight } from "lucide-react-native";
 import Wordmark from "../../components/Wordmark";
 
@@ -36,9 +37,12 @@ export default function ZoneSelectScreen() {
   useEffect(() => {
     const getLocation = async () => {
       try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status === "granted") {
-          const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        // Time-boxed (6 s). getCurrentPositionAsync with no limit can wait FOREVER on Android
+        // when no fix comes — this screen then spun on "loading" indefinitely, and it is every
+        // returning driver's home (Symplice, 2026-11-27/28: stuck on loading, via the raffle
+        // link and directly). No fix in time → carry on without location (opens UG's board).
+        const loc = await tryGetUserLocation(6000, Location.Accuracy.Balanced);
+        if (loc) {
           const lat = loc.coords.latitude;
           const lon = loc.coords.longitude;
           setUserLat(lat);

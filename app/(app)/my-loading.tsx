@@ -3,6 +3,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Image, Modal, ActivityIndicator } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Location from "expo-location";
+import { getCurrentLocationWithTimeout } from "../../utils/gpsTimeout";
 import { QueueAPI } from "../../services/queue";
 import { ClaimsAPI, SeatClaim } from "../../services/claims";
 import { MessagesAPI } from "../../services/messages";
@@ -180,8 +181,12 @@ export default function MyLoadingScreen() {
       try {
         const { status } = await Location.getForegroundPermissionsAsync();
         if (status !== "granted" || cancelled) return;
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        if (!cancelled) QueueAPI.reportLocation(pos.coords.latitude, pos.coords.longitude);
+        // Time-boxed: an unbounded getCurrentPositionAsync can hang forever on Android, and the
+        // watch below only started AFTER it — so a loader's location could stop reporting for
+        // good (Symplice, 2026-11-27: loading at 10:28 with a last fix from 08:26).
+        const pos = await getCurrentLocationWithTimeout(8000);
+        if (pos && !cancelled) QueueAPI.reportLocation(pos.coords.latitude, pos.coords.longitude);
+        if (cancelled) return;
         sub = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.Balanced, distanceInterval: 100, timeInterval: 120000 },
           loc => QueueAPI.reportLocation(loc.coords.latitude, loc.coords.longitude),
