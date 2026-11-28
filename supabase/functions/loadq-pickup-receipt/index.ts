@@ -60,9 +60,36 @@ Deno.serve(async (req) => {
     const { request_id, channel, to } = b;
     if (!request_id || !to || !(channel === "email" || channel === "sms")) return json({ error: "request_id, channel(email|sms), to required" }, 400);
 
+    // Security (audit 2026-11-27): one paid pickup let anyone text ANY number worldwide, as often
+    // as they liked. Now: SMS only to Canada/US numbers; a pickup with a rider account can only be
+    // sent by that rider (or an admin / the server); at most 5 receipts per pickup.
+    let n = "";
+    if (channel === "sms") {
+      const d = String(to).replace(/\D/g, "");
+      const ten = d.length === 11 && d.startsWith("1") ? d.slice(1) : d;
+      if (ten.length !== 10) return json({ error: "canada_us_numbers_only" }, 400);
+      n = "+1" + ten;
+    }
+
     const { data: rc } = await admin.rpc("loadq_pickup_receipt", { p_request: request_id });
     if (!rc || rc.error) return json({ error: rc?.error || "not_found" }, 404);
     if (!rc.paid) return json({ error: "not_paid" }, 402);
+
+    const { data: reqRow } = await admin.from("loadq_pickup_requests").select("passenger_id").eq("id", request_id).maybeSingle();
+    if (reqRow?.passenger_id) {
+      const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      const { data: ud } = await admin.auth.getUser(jwt);
+      const uid = ud?.user?.id;
+      let allowed = !!uid && uid === reqRow.passenger_id;
+      if (!allowed && uid) {
+        const { data: adm } = await admin.from("drivers").select("id").eq("id", uid).eq("is_admin", true).maybeSingle();
+        allowed = !!adm;
+      }
+      if (!allowed) return json({ error: "forbidden" }, 403);
+    }
+    // Claim one of the 5 sends for this pickup (atomic, server-only RPC).
+    const { data: claimed } = await admin.rpc("loadq_pickup_receipt_claim", { p_request: request_id });
+    if (!claimed) return json({ error: "receipt_limit_reached" }, 429);
 
     const fr = QC.some((c) => String(rc.destination || "").toLowerCase().includes(c));
     const hst = await setting("loadq_hst_number", "HST/GST # pending");
@@ -77,7 +104,6 @@ Deno.serve(async (req) => {
 
     // SMS: short confirmation with the totals + ref.
     if (!TW_SID || !TW_TOKEN || !TW_FROM) return json({ error: "sms_unavailable" }, 503);
-    let n = String(to).replace(/[^\d+]/g, ""); if (!n.startsWith("+")) n = n.length === 10 ? "+1" + n : "+" + n;
     const body = receiptText(rc, fr);
     const f = new URLSearchParams({ To: n, Body: body }); TW_FROM.startsWith("MG") ? f.set("MessagingServiceSid", TW_FROM) : f.set("From", TW_FROM);
     const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}/Messages.json`, { method: "POST", headers: { Authorization: "Basic " + btoa(`${TW_SID}:${TW_TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" }, body: f.toString() }).catch(() => null);
