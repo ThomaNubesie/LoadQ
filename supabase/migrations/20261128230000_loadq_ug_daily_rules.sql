@@ -55,6 +55,22 @@ create table if not exists public.loadq_daily_run (
 );
 alter table public.loadq_daily_run enable row level security;
 
+-- ── GPS fix (found while building presence) ─────────────────────────────────────────────────
+-- The driver app's background location task and its 60-second foreground loop both call
+-- update_my_location — which does not exist in this database (the 2026-05 v14 migration that
+-- defined it targeted a drivers.last_seen_at column that was never created). Every one of those
+-- calls has failed silently, so drivers.location_at only moved when loadq_report_location ran.
+-- Recreate it on the columns that do exist. Passengers have no location columns: drivers only.
+create or replace function public.update_my_location(p_lat double precision, p_lng double precision)
+returns void language plpgsql security definer set search_path to 'public' as $$
+begin
+  if auth.uid() is null or p_lat is null or p_lng is null then return; end if;
+  if p_lat not between -90 and 90 or p_lng not between -180 and 180 then return; end if;
+  update public.drivers set current_lat = p_lat, current_lng = p_lng, location_at = now() where id = auth.uid();
+end $$;
+revoke all on function public.update_my_location(double precision, double precision) from public, anon;
+grant execute on function public.update_my_location(double precision, double precision) to authenticated;
+
 -- ── Ottawa label ────────────────────────────────────────────────────────────────────────────
 create or replace function public.loadq_is_ottawa_auto(p_driver uuid)
 returns boolean language sql stable security definer set search_path to 'public' as $$
