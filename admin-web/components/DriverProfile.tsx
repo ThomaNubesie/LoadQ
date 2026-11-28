@@ -54,6 +54,8 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   const [docs, setDocs] = useState<{ doc_type: string; label: string; status: string; expired: boolean; expires_on: string | null; notes: string | null }[]>([]);
   const [upFor, setUpFor] = useState<string | null>(null);
   const [ott, setOtt] = useState<{ ottawa: boolean; manual: boolean | null; auto: boolean } | null>(null);
+  const [ottMsg, setOttMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  const [ottBusy, setOttBusy] = useState(false);
   const [vid, setVid] = useState<string | null>(null);
   const [f, setF] = useState({ full_name: "", phone: "", email: "", verified: false, blocked: false });
   const [v, setV] = useState({ make: "", model: "", year: "", color: "", plate: "", seats: "" });
@@ -82,9 +84,14 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
 
   // Ottawa label: null = automatic (UG only in the last 30 days), true/false = a writer's choice.
   const setOttawa = async (v: boolean | null) => {
-    const { data } = await supabase.rpc("loadq_set_ottawa", { p_driver: driverId, p_value: v });
-    if (!data?.ok) { setMsg({ t: "Étiquette Ottawa : modification impossible.", bad: true }); return; }
-    setOtt({ ottawa: data.ottawa, manual: data.manual, auto: data.auto }); onChanged();
+    if (ottBusy) return;
+    setOttBusy(true); setOttMsg(null);
+    const { data, error } = await supabase.rpc("loadq_set_ottawa", { p_driver: driverId, p_value: v });
+    setOttBusy(false);
+    if (error || !data?.ok) { setOttMsg({ t: "Non enregistré — réessayez.", bad: true }); return; }
+    setOtt({ ottawa: data.ottawa, manual: data.manual, auto: data.auto });
+    setOttMsg({ t: `✓ Enregistré — ${data.ottawa ? "OTTAWA : passe en fin de file à 19 h" : "pas Ottawa"}${v === null ? " (automatique)" : ""}.` });
+    onChanged();
   };
 
   // Photograph one document straight from the profile (e.g. the registration brought later).
@@ -172,9 +179,11 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
               {([[null, `Auto (${ott?.auto ? "oui" : "non"})`], [true, "Oui"], [false, "Non"]] as [boolean | null, string][]).map(([v, label]) => {
                 const on = (ott?.manual ?? null) === v;
                 return <span key={String(v)} onClick={() => setOttawa(v)} style={{ flex: 1, textAlign: "center", padding: "10px 0", borderRadius: 10, cursor: "pointer", fontWeight: 800, fontSize: 14,
-                  border: `1.5px solid ${on ? "#1D4ED8" : "#D5DAE1"}`, background: on ? "#E6EEFF" : "#fff", color: on ? "#1D4ED8" : "#3A4150", WebkitTapHighlightColor: "transparent" }}>{label}</span>;
+                  border: `2px solid ${on ? "#1D4ED8" : "#D5DAE1"}`, background: on ? "#1D4ED8" : "#fff", color: on ? "#fff" : "#3A4150",
+                  opacity: ottBusy ? .6 : 1, WebkitTapHighlightColor: "transparent" }}>{on ? "✓ " : ""}{label}</span>;
               })}
             </div>
+            {ottMsg && <div style={{ marginTop: 7, fontSize: 13.5, fontWeight: 700, color: ottMsg.bad ? "#C62828" : "#1F8A4C" }}>{ottMsg.t}</div>}
 
             <div style={{ ...lab, marginTop: 18, fontSize: 12.5, color: "#15171C" }}>VÉHICULE</div>
             {vehs.length > 1 && (
