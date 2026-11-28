@@ -398,7 +398,13 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           <span>{rows.find((r) => r.status === "loading")
             ? <><b style={{ color: C.green }}>{rows.find((r) => r.status === "loading")!.name}</b> en chargement</>
             : "personne en chargement"}</span>
-          <span style={{ marginLeft: "auto" }}>écrit par <b style={{ color: C.ink }}>{me.name}</b></span>
+          <Link href="/sheet/me" title="Mon profil et mon historique"
+            style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 7, textDecoration: "none", color: C.ink2,
+              border: `1px solid ${C.line}`, borderRadius: 999, padding: "4px 12px 4px 5px", background: C.sheet }}>
+            <span style={{ width: 24, height: 24, borderRadius: 12, background: "#FF8A1A", color: "#fff", fontWeight: 800, fontSize: 12.5,
+              display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{(me.name ?? "?").slice(0, 1)}</span>
+            <span>écrit par <b style={{ color: C.ink }}>{me.name}</b></span>
+          </Link>
           {/* Sign out on the shared tablet, so the next writer signs in as themselves. */}
           <span onClick={async () => {
               if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
@@ -1020,31 +1026,75 @@ function AdminCode() {
 }
 
 function SignIn() {
+  // Phone first (the number on file, 2026-11-28); email stays as the fallback.
   const C = useC();
-  const [email, setEmail] = useState(""); const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false); const [msg, setMsg] = useState("");
+  const [mode, setMode] = useState<"phone" | "email">("phone");
+  const [email, setEmail] = useState(""); const [phone, setPhone] = useState(""); const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
+  const PHONE_ERR: Record<string, string> = {
+    bad_phone: "Entrez votre numéro à 10 chiffres.", too_many: "Trop de codes demandés. Réessayez dans 15 minutes.",
+    expired: "Code expiré — demandez-en un nouveau.", wrong_code: "Code incorrect.", too_many_attempts: "Trop d'essais — demandez un nouveau code.",
+    bad_code: "Le code a 6 chiffres.", not_a_writer: "Ce numéro n'a pas accès à la feuille.", sms_failed: "Le texto n'a pas pu partir. Réessayez.",
+  };
+  const call = async (body: object) => {
+    const { data, error } = await supabase.functions.invoke("loadq-writer-phone-login", { body });
+    let d: any = data;
+    if (error) { try { d = await (error as any)?.context?.json?.(); } catch { /* keep */ } }
+    return d ?? { ok: false };
+  };
   const send = async () => {
-    const origin = typeof window !== "undefined" ? window.location.origin : undefined;
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: origin } });
-    if (error) setMsg(error.message); else { setSent(true); setMsg(""); }
+    setBusy(true); setMsg("");
+    if (mode === "email") {
+      const origin = typeof window !== "undefined" ? window.location.origin : undefined;
+      const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: origin } });
+      setBusy(false);
+      if (error) setMsg(error.message); else setSent(true);
+      return;
+    }
+    const d = await call({ step: "send", phone });
+    setBusy(false);
+    if (!d.ok) return setMsg(PHONE_ERR[d.error] ?? "Envoi impossible.");
+    setSent(true);
   };
   const verify = async () => {
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
+    setBusy(true); setMsg("");
+    if (mode === "email") {
+      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
+      setBusy(false);
+      if (error) setMsg(error.message); else location.reload();
+      return;
+    }
+    const d = await call({ step: "verify", phone, code });
+    if (!d.ok) { setBusy(false); return setMsg((PHONE_ERR[d.error] ?? "Connexion impossible.") + (d.tries_left != null ? ` (${d.tries_left} essai(s))` : "")); }
+    const { error } = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: d.token_hash });
+    setBusy(false);
     if (error) setMsg(error.message); else location.reload();
   };
   const inp: any = { border: `1px solid ${C.line}`, borderRadius: 10, padding: "13px 14px", fontSize: 16, width: 290, outline: "none", background: "#fff", color: C.ink };
+  const tab = (on: boolean) => ({ padding: "8px 14px", borderRadius: 9, fontWeight: 800, fontSize: 13.5, cursor: "pointer",
+    background: on ? C.ink : "transparent", color: on ? "#fff" : C.ink2, WebkitTapHighlightColor: "transparent" } as const);
   return (
     <Center>
       <Wordmark on={C.bg} size={25} />
-      <div style={{ color: C.ink2, margin: "6px 0 18px" }}>Feuille du jour — connectez-vous pour écrire</div>
-      <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Votre courriel" disabled={sent}
-        style={inp} onKeyDown={(e) => e.key === "Enter" && send()} />
-      {sent && <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code à 6 chiffres"
+      <div style={{ color: C.ink2, margin: "6px 0 14px" }}>Feuille du jour — connectez-vous pour écrire</div>
+      {!sent && <div style={{ display: "flex", gap: 6, marginBottom: 12, border: `1px solid ${C.line}`, borderRadius: 11, padding: 4 }}>
+        <span onClick={() => { setMode("phone"); setMsg(""); }} style={tab(mode === "phone")}>Par téléphone</span>
+        <span onClick={() => { setMode("email"); setMsg(""); }} style={tab(mode === "email")}>Par courriel</span>
+      </div>}
+      {mode === "phone"
+        ? <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Votre numéro (613 555 0148)" disabled={sent}
+            inputMode="tel" type="tel" style={inp} onKeyDown={(e) => e.key === "Enter" && send()} />
+        : <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Votre courriel" disabled={sent}
+            type="email" style={inp} onKeyDown={(e) => e.key === "Enter" && send()} />}
+      {sent && <div style={{ fontSize: 13, color: C.ink2, marginTop: 8, maxWidth: 300, textAlign: "center" }}>
+        {mode === "phone" ? "Si ce numéro a accès à la feuille, un code vient d'être envoyé par texto." : "Code envoyé par courriel."}</div>}
+      {sent && <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code à 6 chiffres" inputMode="numeric"
         style={{ ...inp, marginTop: 10, textAlign: "center", letterSpacing: 4, fontWeight: 800 }}
         onKeyDown={(e) => e.key === "Enter" && verify()} />}
-      <div onClick={sent ? verify : send} style={{ marginTop: 12, background: C.rule, color: "#fff", borderRadius: 10, padding: "13px 22px", fontWeight: 800, cursor: "pointer", textAlign: "center", minWidth: 210 }}>
-        {sent ? "Se connecter" : "Envoyer le code"}
+      <div onClick={busy ? undefined : sent ? verify : send} style={{ marginTop: 12, background: C.rule, color: "#fff", borderRadius: 10, padding: "13px 22px", fontWeight: 800, cursor: "pointer", textAlign: "center", minWidth: 210, opacity: busy ? .6 : 1 }}>
+        {busy ? "…" : sent ? "Se connecter" : "Envoyer le code"}
       </div>
+      {sent && <div onClick={() => { setSent(false); setCode(""); setMsg(""); }} style={{ marginTop: 10, fontSize: 13, color: C.ink2, cursor: "pointer", textDecoration: "underline" }}>Changer de {mode === "phone" ? "numéro" : "courriel"}</div>}
       {msg && <div style={{ color: C.red, fontSize: 13, marginTop: 10, maxWidth: 320, textAlign: "center" }}>{msg}</div>}
     </Center>
   );

@@ -1,0 +1,168 @@
+"use client";
+// Writer profile + history (2026-11-28). A writer sees their own name, number, roles and every
+// action they took on the sheet; Thomas (lead admin) can pick any writer and see all of theirs.
+// Data: loadq_writer_activity / loadq_writers_overview.
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { LogOut } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { Wordmark } from "@/components/Brand";
+import { ask, AskHost } from "@/components/Ask";
+
+type Ev = { at: string; kind: string; driver: string | null; other: string | null; from: number | null; to: number | null;
+  seats: number | null; by_code: boolean; note: string | null; dest: string | null };
+type Writer = { id: string; name: string; phone: string | null; email: string | null;
+  roles: { lead: boolean; writer: boolean; urgence: boolean; raffle_admin: boolean } };
+type Row = { id: string; name: string; phone: string | null; actions_30d: number; last_at: string | null };
+
+const INK = "#15171C", INK2 = "#4A5260", FAINT = "#8A909C", LINE = "#E3E6EB", ORANGE = "#FF8A1A";
+const KIND: Record<string, { fr: string; color: string }> = {
+  add: { fr: "Ajouté à la file", color: "#2563EB" }, swap: { fr: "Échange", color: "#7C3AED" }, move: { fr: "Déplacé", color: "#7C3AED" },
+  absent: { fr: "Marqué absent", color: "#B45309" }, reinsert: { fr: "Réinséré", color: "#2563EB" }, depart: { fr: "Départ (rayé)", color: "#1F8A4C" },
+  urgence: { fr: "Urgence accordée", color: "#C62828" }, urgence_cancel: { fr: "Urgence annulée", color: "#8A909C" },
+  seat_sold: { fr: "Place vendue", color: "#1F8A4C" }, seat_paid: { fr: "Place marquée payée", color: "#1F8A4C" },
+  seat_release: { fr: "Place libérée", color: "#B45309" }, incident: { fr: "Rapport d'incident", color: "#C62828" },
+  incident_sent: { fr: "Rapport envoyé", color: "#C62828" }, onboard: { fr: "Nouveau chauffeur inscrit", color: "#2563EB" },
+  profile_edit: { fr: "Profil modifié", color: "#4A5260" }, doc_submit: { fr: "Document photographié", color: "#4A5260" },
+};
+const DOC: Record<string, string> = { drivers_license: "permis", insurance: "assurance", registration: "immatriculation",
+  police_record_check: "vérif. policière", driving_record: "relevé de conduite", charges_declaration: "déclaration", safety_certificate: "certificat de sécurité" };
+const fmtPhone = (p: string | null) => { const d = (p ?? "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : p ?? "—"; };
+const day = (s: string) => new Date(s).toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const time = (s: string) => new Date(s).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" });
+
+function detail(e: Ev) {
+  switch (e.kind) {
+    case "swap": return `${e.driver ?? "?"} ⇄ ${e.other ?? "?"}${e.by_code ? " · avec code" : ""}`;
+    case "move": return `${e.driver ?? "?"} · #${e.from ?? "?"} → #${e.to ?? "?"}${e.by_code ? " · avec code" : ""}`;
+    case "absent": return `${e.driver ?? "?"}${e.from ? ` · était #${e.from}` : ""}${e.note ? ` · ${e.note}` : ""}`;
+    case "reinsert": return `${e.driver ?? "?"} · au #${e.to ?? "?"}${e.by_code ? " · avec code" : ""}`;
+    case "add": return `${e.driver ?? "?"}${e.to ? ` · #${e.to}` : ""}`;
+    case "depart": return `${e.driver ?? "?"}${e.seats != null ? ` · ${e.seats} place(s)` : ""}`;
+    case "urgence": return `${e.driver ?? "?"} · ${e.from ? `#${e.from} → ` : ""}#${e.to ?? "?"}${e.note ? ` · ${e.note}` : ""}`;
+    case "seat_sold": return `${e.other ?? "passager"} dans la voiture de ${e.driver ?? "?"}${e.seats ? ` · place ${e.seats}` : ""}${e.note ? ` · ${e.note}` : ""}`;
+    case "seat_paid": case "seat_release": return `${e.driver ?? "?"}${e.seats ? ` · place ${e.seats}` : ""}${e.note ? ` · ${e.note}` : ""}`;
+    case "doc_submit": return `${e.driver ?? "?"} · ${DOC[e.note ?? ""] ?? e.note ?? ""}`;
+    case "profile_edit": return `${e.driver ?? "?"}${e.note ? ` · ${e.note.replace("full_name", "nom").replace("phone", "téléphone").replace("vehicle", "véhicule").replace("verified", "vérifié").replace("blocked", "bloqué").replace("email", "courriel")}` : ""}`;
+    default: return [e.driver, e.note].filter(Boolean).join(" · ");
+  }
+}
+
+export default function MePage() {
+  const [state, setState] = useState<"loading" | "signin" | "ready" | "error">("loading");
+  const [w, setW] = useState<Writer | null>(null);
+  const [events, setEvents] = useState<Ev[]>([]);
+  const [canAll, setCanAll] = useState(false);
+  const [list, setList] = useState<Row[] | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [myId, setMyId] = useState<string | null>(null);
+
+  const load = async (who: string | null) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { setState("signin"); return; }
+    setMyId(session.user.id);
+    const { data } = await supabase.rpc("loadq_writer_activity", { p_writer: who, p_limit: 300 });
+    if (!data?.ok) { setState(data?.error === "sign_in" ? "signin" : "error"); return; }
+    setW(data.writer); setEvents(data.events ?? []); setCanAll(!!data.can_see_all); setState("ready");
+    if (data.can_see_all && !list) {
+      const o = await supabase.rpc("loadq_writers_overview");
+      if (o.data?.ok) setList(o.data.writers);
+    }
+  };
+  useEffect(() => { load(null); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  const signOut = async () => {
+    if (!await ask.confirm("Se déconnecter de la tablette ?", { ok: "Se déconnecter" })) return;
+    await supabase.auth.signOut(); location.href = "/sheet";
+  };
+
+  // group by day
+  const days: { d: string; items: Ev[] }[] = [];
+  for (const e of events) {
+    const d = day(e.at);
+    if (!days.length || days[days.length - 1].d !== d) days.push({ d, items: [] });
+    days[days.length - 1].items.push(e);
+  }
+  const viewingSelf = !sel || sel === myId;
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#F7F7F5", color: INK }}>
+      <AskHost />
+      <div style={{ background: INK, color: "#fff", padding: "13px 18px", display: "flex", alignItems: "center", gap: 13, position: "sticky", top: 0, zIndex: 5 }}>
+        <Wordmark on={INK} size={21} />
+        <span style={{ fontWeight: 800 }}>{viewingSelf ? "Mon profil" : "Profil d'écrivain"}</span>
+        <Link href="/sheet" style={{ marginLeft: "auto", textDecoration: "none", color: "#C9CED6", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>← Feuille</Link>
+      </div>
+
+      <div style={{ maxWidth: 820, margin: "0 auto", padding: "18px 16px 60px" }}>
+        {state === "loading" && <div style={{ color: FAINT }}>Chargement…</div>}
+        {state === "signin" && <div>Connectez-vous depuis la <Link href="/sheet">feuille du jour</Link>.</div>}
+        {state === "error" && <div style={{ color: "#C62828" }}>Impossible de charger le profil.</div>}
+
+        {state === "ready" && w && (
+          <>
+            {canAll && list && (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+                {list.map((r) => {
+                  const on = (sel ?? myId) === r.id;
+                  return (
+                    <span key={r.id} onClick={() => { setSel(r.id); load(r.id); }}
+                      style={{ padding: "8px 12px", borderRadius: 10, cursor: "pointer", fontSize: 14, fontWeight: 700,
+                        border: `1.5px solid ${on ? ORANGE : LINE}`, background: on ? "#FFF4EA" : "#fff", WebkitTapHighlightColor: "transparent" }}>
+                      {r.name} <span style={{ color: FAINT, fontWeight: 600 }}>· {r.actions_30d} en 30 j</span>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <div style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: 14, padding: "18px 20px", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+              <div style={{ width: 56, height: 56, borderRadius: 28, background: ORANGE, color: "#fff", fontWeight: 800, fontSize: 24,
+                display: "flex", alignItems: "center", justifyContent: "center" }}>{w.name.slice(0, 1)}</div>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ fontSize: 21, fontWeight: 800 }}>{w.name}</div>
+                <div style={{ fontSize: 14, color: INK2, marginTop: 2 }}>{fmtPhone(w.phone)}{w.email ? ` · ${w.email}` : ""}</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                  {w.roles.lead && <Tag t="Administrateur principal" />}
+                  {w.roles.writer && <Tag t="Écrivain de la feuille" />}
+                  {w.roles.urgence && <Tag t="Accorde l'urgence" />}
+                  {w.roles.raffle_admin && <Tag t="Admin du tirage" />}
+                </div>
+              </div>
+              {viewingSelf && (
+                <span onClick={signOut} style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 800, fontSize: 14,
+                  color: INK2, border: `1.5px solid ${LINE}`, borderRadius: 10, padding: "10px 14px" }}><LogOut size={16} /> Se déconnecter</span>
+              )}
+            </div>
+
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: FAINT, letterSpacing: .5, margin: "22px 0 8px" }}>
+              HISTORIQUE · {events.length} action{events.length > 1 ? "s" : ""}{events.length >= 300 ? " (les 300 dernières)" : ""}
+            </div>
+            {!events.length && <div style={{ color: FAINT, fontSize: 14.5 }}>Aucune action enregistrée pour l'instant.</div>}
+            {days.map((g) => (
+              <div key={g.d} style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, color: INK2, margin: "10px 0 6px", textTransform: "capitalize" }}>{g.d}</div>
+                <div style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: 12, overflow: "hidden" }}>
+                  {g.items.map((e, i) => {
+                    const k = KIND[e.kind] ?? { fr: e.kind, color: INK2 };
+                    return (
+                      <div key={i} style={{ display: "flex", gap: 12, padding: "10px 14px", borderTop: i ? `1px solid ${LINE}` : "none", alignItems: "baseline" }}>
+                        <span style={{ fontVariantNumeric: "tabular-nums", color: FAINT, fontSize: 13.5, minWidth: 44 }}>{time(e.at)}</span>
+                        <span style={{ fontWeight: 800, color: k.color, fontSize: 14, minWidth: 150 }}>{k.fr}</span>
+                        <span style={{ fontSize: 14, color: INK, flex: 1 }}>{detail(e)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Tag({ t }: { t: string }) {
+  return <span style={{ fontSize: 11.5, fontWeight: 800, color: INK2, background: "#F1F2F4", borderRadius: 6, padding: "3px 8px" }}>{t}</span>;
+}
