@@ -13,7 +13,7 @@
 import { ask, askPrompt } from "@/components/Ask";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { X, CreditCard, Smartphone, UserRound, Check, Trash2, Copy, Banknote } from "lucide-react";
+import { X, CreditCard, Smartphone, UserRound, Check, Trash2, Copy, Banknote, MessageSquare } from "lucide-react";
 import SeatGlyph from "./SeatGlyph";
 import { BRAND_AZURE as AZURE } from "./Brand";
 
@@ -131,7 +131,7 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
 
   const sendInterac = async (seatId: string, phone: string) => {
     const { data, error } = await supabase.functions.invoke("loadq-seat-interac", { body: { seat_id: seatId } });
-    say(error || !data?.ok ? "Instructions Interac non envoyées — réessayez avec ✉ Interac." : `Instructions Interac envoyées au ${phone}.`, !!(error || !data?.ok));
+    say(error || !data?.ok ? "Instructions Interac non envoyées — réessayez avec « Renvoyer texto »." : `Instructions Interac envoyées au ${phone}.`, !!(error || !data?.ok));
   };
 
   // Cash, taken by the writer at the lot. Recorded against the writer, who hands it over;
@@ -301,8 +301,8 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
                 ) : (
                   <div style={{ display: "flex", gap: 6, alignItems: "stretch" }}>
                     <PayBtn C={C} title="Carte — créer le lien de paiement" onClick={() => cardLink(s)} />
-                    <Mini C={C} label="Interac" title="Virement Interac reçu" onClick={() => markPaid(s, "interac")}><Smartphone size={15} /></Mini>
-                    {s.phone && <Mini C={C} label="✉ Interac" title="Renvoyer les instructions Interac par texto" onClick={() => sendInterac(s.id, s.phone!)}><Copy size={15} /></Mini>}
+                    <Mini C={C} label="Interac reçu" title="Marquer payé : virement Interac reçu (sans la référence)" onClick={() => markPaid(s, "interac")}><Smartphone size={15} /></Mini>
+                    {s.phone && <Mini C={C} label="Renvoyer texto" title="Renvoyer la carte Interac par texto au passager" onClick={() => sendInterac(s.id, s.phone!)}><MessageSquare size={15} /></Mini>}
                     <Mini C={C} label="Comptant" title="Payé comptant (reçu par l'écrivain)" onClick={() => markCash(s)}><Banknote size={15} /></Mini>
                     <Mini C={C} label="Libérer" title="Libérer la place" danger onClick={() => release(s)}><Trash2 size={15} /></Mini>
                   </div>
