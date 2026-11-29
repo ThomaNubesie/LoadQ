@@ -18,7 +18,7 @@ export const AuthAPI = {
   },
 
   async signOut() {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     clearMyAvatarCache();
   },
 

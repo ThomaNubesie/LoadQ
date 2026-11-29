@@ -97,7 +97,7 @@ export default function RootLayout() {
       stopWatch();
       await SessionAPI.clearLocal();
       safe(() => { LocationAPI.stop(); MessageEvents.stop(); stopBackgroundTracking(); });
-      await supabase.auth.signOut().catch(() => {});
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
       try { router.replace("/(auth)/sign-in" as never); } catch { /* noop */ }
     };
 
