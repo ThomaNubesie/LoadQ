@@ -28,7 +28,7 @@ const cap = (s?: string | null) => (s ?? "").trim().toLowerCase().replace(/(^|\s
 const fr$ = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " $";
 const en$ = (c: number) => "$" + (c / 100).toFixed(2);
 
-type Seat = { seat_id: string; seat_no: number; status: string; reference: string; fare_cents: number; passenger: string | null;
+type Seat = { seat_id: string; seat_no: number; seat_nos?: number[]; status: string; reference: string; fare_cents: number; passenger: string | null;
   phone: string | null; driver: string | null; make: string | null; model: string | null; color: string | null; plate: string | null;
   origin: string; destination: string };
 
@@ -38,6 +38,11 @@ async function seat(id: string): Promise<Seat | null> {
   return r.ok ? await r.json() : null;
 }
 const carFr = (s: Seat) => [cap(s.make), cap(s.model), COLOR_FR[(s.color ?? "").toLowerCase()] ?? (s.color ?? "").toLowerCase()].filter(Boolean).join(" ");
+// "Place 2" or, for a group, "Places 1, 2, 3" (seat_nos = the group's seats still owing).
+const nos = (s: Seat) => (s.seat_nos && s.seat_nos.length ? s.seat_nos : [s.seat_no]);
+const many = (s: Seat) => nos(s).length > 1;
+const placeFr = (s: Seat) => (many(s) ? `Places ${nos(s).join(", ")}` : `Place ${s.seat_no}`);
+const placeEn = (s: Seat) => (many(s) ? `Seats ${nos(s).join(", ")}` : `Seat ${s.seat_no}`);
 const carEn = (s: Seat) => [(s.color ?? "").toLowerCase(), cap(s.make), cap(s.model)].filter(Boolean).join(" ");
 
 let fonts: any[] | null = null;
@@ -80,19 +85,19 @@ function Card({ s }: { s: Seat }) {
       <div style={{ display: "flex", marginTop: 46, fontSize: 36, fontWeight: 700, color: ORANGE }}>
         {name ? `Bonjour ${name} !` : "Bonjour !"}<span style={{ color: MUTED, fontWeight: 500, fontSize: 30, marginLeft: 12 }}>{name ? `· Hi ${name}!` : "· Hi!"}</span>
       </div>
-      <div style={{ display: "flex", fontSize: 62, fontWeight: 900, color: "#fff", marginTop: 10 }}>Payez votre place</div>
-      <div style={{ display: "flex", fontSize: 32, color: MUTED, marginTop: 6 }}>Pay for your seat</div>
+      <div style={{ display: "flex", fontSize: 62, fontWeight: 900, color: "#fff", marginTop: 10 }}>{many(s) ? `Payez vos ${nos(s).length} places` : "Payez votre place"}</div>
+      <div style={{ display: "flex", fontSize: 32, color: MUTED, marginTop: 6 }}>{many(s) ? `Pay for your ${nos(s).length} seats` : "Pay for your seat"}</div>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 32, backgroundColor: CARD, border: `2px solid ${LINE}`, borderRadius: 22, padding: "24px 28px" }}>
         <div style={{ display: "flex", fontSize: 38, fontWeight: 900, color: "#fff" }}>{s.origin}<span style={{ color: ORANGE, margin: "0 16px" }}>→</span>{s.destination}</div>
-        <div style={{ display: "flex", fontSize: 25, color: SOFT, marginTop: 10 }}>{`Place ${s.seat_no} · ${carFr(s)}${s.plate ? ` · ${s.plate}` : ""}${s.driver ? ` · chauffeur : ${first(s.driver)}` : ""}`}</div>
-        <div style={{ display: "flex", fontSize: 25, color: SOFT, marginTop: 4 }}>{`Seat ${s.seat_no} · ${carEn(s)}${s.plate ? ` · ${s.plate}` : ""}${s.driver ? ` · driver: ${first(s.driver)}` : ""}`}</div>
+        <div style={{ display: "flex", fontSize: 25, color: SOFT, marginTop: 10 }}>{`${placeFr(s)} · ${carFr(s)}${s.plate ? ` · ${s.plate}` : ""}${s.driver ? ` · chauffeur : ${first(s.driver)}` : ""}`}</div>
+        <div style={{ display: "flex", fontSize: 25, color: SOFT, marginTop: 4 }}>{`${placeEn(s)} · ${carEn(s)}${s.plate ? ` · ${s.plate}` : ""}${s.driver ? ` · driver: ${first(s.driver)}` : ""}`}</div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 38 }}>
         <Step n={1} fr="Ouvrez votre app bancaire → Virement Interac" en="Open your banking app → Interac e-Transfer" />
         <Step n={2} fr={`Envoyez ${fr$(s.fare_cents)} à`} en={`Send ${en$(s.fare_cents)} to`}><Chip t={INTERAC_TO} /></Step>
         <Step n={3} fr="Dans le message, écrivez votre référence" en="In the message, write your reference"><Chip t={s.reference} big /></Step>
-        <Step n={4} fr="C'est tout : votre place est confirmée dès que le virement arrive."
-              en="That's it: your seat is confirmed as soon as the transfer arrives." />
+        <Step n={4} fr={many(s) ? "C'est tout : vos places sont confirmées dès que le virement arrive." : "C'est tout : votre place est confirmée dès que le virement arrive."}
+              en={many(s) ? "That's it: your seats are confirmed as soon as the transfer arrives." : "That's it: your seat is confirmed as soon as the transfer arrives."} />
       </div>
       <div style={{ display: "flex", marginTop: "auto", marginBottom: 44, justifyContent: "space-between", fontSize: 23, color: "#7D8490" }}>
         <span>Moving Canada one minivan at a time</span><span>support@loadq.ca</span>
@@ -104,12 +109,23 @@ function Card({ s }: { s: Seat }) {
 function textFor(s: Seat) {
   const name = first(s.passenger);
   const drv = first(s.driver);
-  const fr = `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}. ` +
-    `Pour la payer, envoyez un virement Interac de ${fr$(s.fare_cents)} à ${INTERAC_TO} avec la référence ${s.reference} dans le message. ` +
-    `Votre place est confirmée dès que le virement arrive.`;
-  const en = `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}. ` +
-    `To pay, send an Interac e-Transfer of ${en$(s.fare_cents)} to ${INTERAC_TO} with the reference ${s.reference} in the message. ` +
-    `Your seat is confirmed as soon as the transfer arrives.`;
+  const car = `${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}`;
+  const carE = `${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}`;
+  const n = nos(s).length;
+  const fr = many(s)
+    ? `Bonjour${name ? " " + name : ""}, ici LoadQ. Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total. ` +
+      `Pour les payer, envoyez un virement Interac de ${fr$(s.fare_cents)} à ${INTERAC_TO} avec la référence ${s.reference} dans le message. ` +
+      `Vos places sont confirmées dès que le virement arrive.`
+    : `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}. ` +
+      `Pour la payer, envoyez un virement Interac de ${fr$(s.fare_cents)} à ${INTERAC_TO} avec la référence ${s.reference} dans le message. ` +
+      `Votre place est confirmée dès que le virement arrive.`;
+  const en = many(s)
+    ? `Hi${name ? " " + name : ""}, this is LoadQ. Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total. ` +
+      `To pay, send an Interac e-Transfer of ${en$(s.fare_cents)} to ${INTERAC_TO} with the reference ${s.reference} in the message. ` +
+      `Your seats are confirmed as soon as the transfer arrives.`
+    : `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}. ` +
+      `To pay, send an Interac e-Transfer of ${en$(s.fare_cents)} to ${INTERAC_TO} with the reference ${s.reference} in the message. ` +
+      `Your seat is confirmed as soon as the transfer arrives.`;
   return `${fr}\n\n${en}`;
 }
 

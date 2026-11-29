@@ -73,12 +73,14 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [adding, setAdding] = useState<number | null>(null);
   const [name, setName] = useState(""); const [phone, setPhone] = useState("");
+  // How many seats this customer takes (2026-11-29): one name + phone, N seats, one reference.
+  const [count, setCount] = useState(1);
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
   const [copied, setCopied] = useState(false);
   // A seat awaiting the passenger's yes/no, with what they are being shown.
-  const [pending, setPending] = useState<{ seat_no: number; name: string; phone: string; disclosure: any } | null>(null);
+  const [pending, setPending] = useState<{ seat_no: number; name: string; phone: string; count: number; disclosure: any } | null>(null);
 
   const load = async () => {
     const { data } = await supabase.rpc("loadq_seats_for_entry", { p_entry: entryId });
@@ -103,26 +105,28 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
     if (!name.trim()) return say("Le nom du passager, au moins un prénom.", true);
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
     if (!disc?.ok) return say(errText(disc?.error), true);
-    setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), disclosure: disc });
+    setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc });
   };
 
   // The passenger said yes: create the seat, then stamp the acceptance with what was on screen.
   const confirmSeat = async (accepted: boolean) => {
     const p = pending; if (!p) return;
-    if (!accepted) { setPending(null); setAdding(null); setName(""); setPhone("");
+    if (!accepted) { setPending(null); setAdding(null); setName(""); setPhone(""); setCount(1);
       return say("Refusé — aucune place créée."); }
-    const d = await run(() => supabase.rpc("loadq_seat_open", {
-      p_entry: entryId, p_seat_no: p.seat_no, p_name: p.name,
-      p_phone: p.phone || null, p_channel: "point",
+    // All the customer's seats at once (all or none); they share one payment reference.
+    const d = await run(() => supabase.rpc("loadq_seat_open_many", {
+      p_entry: entryId, p_first: p.seat_no, p_count: p.count, p_name: p.name, p_phone: p.phone || null,
     }).then((r) => r.data));
     if (!d?.ok) { setPending(null); return say(errText(d?.error), true); }
-    await supabase.rpc("loadq_seat_record_decision", {
-      p_seat: d.id, p_accepted: true, p_disclosed: p.disclosure,
-    });
-    setPending(null); setAdding(null); setName(""); setPhone("");
+    const ids: string[] = d.ids ?? [];
+    for (const id of ids) {
+      await supabase.rpc("loadq_seat_record_decision", { p_seat: id, p_accepted: true, p_disclosed: p.disclosure });
+    }
+    setPending(null); setAdding(null); setName(""); setPhone(""); setCount(1);
+    if (ids.length > 1) say(`${ids.length} places créées (n° ${(d.seat_nos ?? []).join(", ")}) — référence ${d.reference}.`);
     // Approved 2026-11-29: the passenger gets the Interac card (amount + reference) by text as
-    // soon as they accept, if a number was given. The seat turns green on its own when it lands.
-    if (p.phone) await sendInterac(d.id, p.phone);
+    // soon as they accept, if a number was given — one card for the whole group.
+    if (p.phone && ids[0]) await sendInterac(ids[0], p.phone);
   };
 
   const sendInterac = async (seatId: string, phone: string) => {
@@ -245,9 +249,24 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
                   style={inp(C)} />
                 <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone (facultatif)"
                   inputMode="tel" style={{ ...inp(C), marginTop: 7 }} />
+                {(() => {
+                  const free = (car?.capacity ?? 0) - (car?.seats.length ?? 0);   // the panel only lists live seats
+                  const step = (dlt: number) => setCount((c) => Math.max(1, Math.min(free, c + dlt)));
+                  const b = { width: 44, height: 40, borderRadius: 9, border: `1px solid ${C.line}`, background: C.sheet, color: C.ink,
+                    fontSize: 22, fontWeight: 800, cursor: "pointer" } as const;
+                  return (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 9 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: 1 }}>Nombre de places · Seats</span>
+                      <button onClick={() => step(-1)} style={b} disabled={count <= 1}>−</button>
+                      <span style={{ minWidth: 28, textAlign: "center", fontSize: 19, fontWeight: 800 }}>{count}</span>
+                      <button onClick={() => step(1)} style={b} disabled={count >= free}>+</button>
+                      <span style={{ fontSize: 12.5, color: C.faint }}>/ {free} libres</span>
+                    </div>
+                  );
+                })()}
                 <div style={{ display: "flex", gap: 8, marginTop: 9 }}>
                   <button disabled={busy} onClick={() => openSeat(n)} style={btn(C, "dark")}>Ajouter</button>
-                  <button onClick={() => { setAdding(null); setName(""); setPhone(""); }} style={btn(C, "ghost")}>Annuler</button>
+                  <button onClick={() => { setAdding(null); setName(""); setPhone(""); setCount(1); }} style={btn(C, "ghost")}>Annuler</button>
                 </div>
               </div>
             );
@@ -355,7 +374,7 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
 // What the passenger must see before agreeing, and the two buttons that record their answer.
 // Refusing is a real outcome the by-law asks us to keep, not just a way to close a dialog.
 function Disclosure({ C, p, busy, onDecide, onCancel }: {
-  C: Pal; p: { seat_no: number; name: string; disclosure: any }; busy: boolean;
+  C: Pal; p: { seat_no: number; name: string; count: number; disclosure: any }; busy: boolean;
   onDecide: (accepted: boolean) => void; onCancel: () => void;
 }) {
   const d = p.disclosure;
@@ -369,7 +388,7 @@ function Disclosure({ C, p, busy, onDecide, onCancel }: {
           À MONTRER AU PASSAGER · SHOW THE PASSENGER
         </div>
         <div style={{ fontSize: 17, fontWeight: 800, margin: "3px 0 12px" }}>
-          Place {p.seat_no} · {p.name}
+          {p.count > 1 ? `${p.count} places` : `Place ${p.seat_no}`} · {p.name}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
@@ -397,7 +416,8 @@ function Disclosure({ C, p, busy, onDecide, onCancel }: {
           {d.distance_km != null && (
             <Row C={C} k="Distance · durée" v={`${d.distance_km} km · ${d.duration_minutes} min`} />
           )}
-          <Row C={C} k="Total estimé · Estimate" v={money(d.estimate_cents ?? 0)} big />
+          {p.count > 1 && <Row C={C} k="Places · Seats" v={`× ${p.count}`} />}
+          <Row C={C} k={p.count > 1 ? "Total estimé (toutes les places) · Estimate" : "Total estimé · Estimate"} v={money((d.estimate_cents ?? 0) * p.count)} big />
         </div>
 
         <div style={{ display: "flex", gap: 9, marginTop: 14 }}>
@@ -554,6 +574,8 @@ function errText(e?: string) {
     seat_taken: "Cette place est déjà prise.",
     seat_is_paid: "Une place payée ne se libère pas — il faut un remboursement.",
     bad_method: "Mode de paiement inconnu.",
+    not_enough_seats: "Pas assez de places libres dans cette voiture.",
+    bad_count: "Nombre de places invalide.",
     cash_writer_only: "Seul un écrivain de la feuille peut recevoir du comptant.",
     no_fare_for_route: "Aucun tarif réglé pour cette ligne.",
     no_vehicle_on_entry: "Ce chauffeur n'a pas de véhicule sur la feuille.",
