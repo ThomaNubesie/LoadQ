@@ -20,12 +20,13 @@ export default async function AppleIcon() {
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column",
         alignItems: "center", justifyContent: "center", background: "#15171C", fontFamily: "Archivo" }}>
-        <div style={{ display: "flex", alignItems: "flex-start" }}>
-          <div style={{ display: "flex", fontSize: 29, fontWeight: 800, color: "#FFFFFF", letterSpacing: 0.5, lineHeight: 1 }}>
+        {/* app Wordmark proportions: mark 0.82×size tall, 0.52×size wide, gap 0.3×size, centred */}
+        <div style={{ display: "flex", alignItems: "center" }}>
+          <div style={{ display: "flex", fontSize: 28, fontWeight: 600, color: "#FFFFFF", letterSpacing: 0.5, lineHeight: 1 }}>
             LOAD<span style={{ color: ORANGE }}>Q</span>
           </div>
-          <div style={{ width: 13, height: 24, marginLeft: 5, marginTop: -3, background: ORANGE,
-            borderTopLeftRadius: 3, borderBottomLeftRadius: 3 }} />
+          <div style={{ width: 28 * 0.52, height: 28 * 0.82, marginLeft: 28 * 0.3, background: ORANGE,
+            borderTopLeftRadius: 28 * 0.11, borderBottomLeftRadius: 28 * 0.11 }} />
         </div>
         <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: 4, color: "#8A909C", marginTop: 14 }}>FEUILLE</div>
       </div>

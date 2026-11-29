@@ -70,9 +70,12 @@ function Card({ s }: { s: Seat }) {
   const name = first(s.passenger);
   return (
     <div style={{ display: "flex", flexDirection: "column", width: 1080, height: 1500, backgroundColor: BG, fontFamily: "Inter", padding: "64px 64px 0" }}>
+      {/* The LOADQ logo, at the app Wordmark's proportions: mark 0.82×size tall, 0.52×size wide,
+          gap 0.3×size, left corners rounded 0.11×size, centred on the letters, weight 700. */}
       <div style={{ display: "flex", alignItems: "center" }}>
-        <div style={{ display: "flex", fontSize: 58, fontWeight: 900, color: "#fff", letterSpacing: 1 }}>LOAD<span style={{ color: ORANGE }}>Q</span></div>
-        <div style={{ display: "flex", width: 25, height: 46, marginLeft: 12, backgroundColor: ORANGE, borderTopLeftRadius: 6, borderBottomLeftRadius: 6 }} />
+        <div style={{ display: "flex", fontSize: 58, fontWeight: 700, color: "#fff", letterSpacing: 0.5 }}>LOAD<span style={{ color: ORANGE }}>Q</span></div>
+        <div style={{ display: "flex", width: 58 * 0.52, height: 58 * 0.82, marginLeft: 58 * 0.3, backgroundColor: ORANGE,
+          borderTopLeftRadius: 58 * 0.11, borderBottomLeftRadius: 58 * 0.11 }} />
       </div>
       <div style={{ display: "flex", marginTop: 46, fontSize: 36, fontWeight: 700, color: ORANGE }}>
         {name ? `Bonjour ${name} !` : "Bonjour !"}<span style={{ color: MUTED, fontWeight: 500, fontSize: 30, marginLeft: 12 }}>{name ? `· Hi ${name}!` : "· Hi!"}</span>
