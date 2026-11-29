@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LOADQ · Application passager</title>
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="/favicon-32.png" />
+  <!-- Link texted to passengers entered on the tablet (2026-11-29). Sends each phone to ITS
+       store, and opens LoadQ straight on passenger sign-up when it is already installed.
+       Android: one intent URL = open the app at sign-in?role=passenger&mode=signup, else Play.
+       iPhone: Safari cannot test for an installed app without an error dialog, so it goes to
+       the App Store; "J'ai déjà LoadQ" opens loadq://sign-in?role=passenger&mode=signup.
+       After a fresh install the app opens on its welcome screen — tap "Passager". -->
+  <style>
+    :root { --bg:#0E1117; --ink:#FFFFFF; --mut:#AEB6C4; --brand:#FF8A1A; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+           min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px 16px; }
+    .wrap { width:100%; max-width:420px; text-align:center; }
+    /* LOADQ logo at the app Wordmark proportions (size 30: mark 24.6 x 15.6, gap 9, radius 3.3) */
+    .logo { display:inline-flex; align-items:center; font-weight:700; font-size:30px; letter-spacing:.5px; }
+    .logo .q { color:var(--brand); }
+    .logo .mark { width:15.6px; height:24.6px; margin-left:9px; background:var(--brand); border-radius:3.3px 0 0 3.3px; }
+    h1 { font-size:22px; font-weight:800; margin:26px 0 6px; }
+    .en { color:var(--mut); font-size:15px; }
+    p { color:var(--mut); font-size:15px; line-height:1.45; margin-top:14px; }
+    .btn { display:block; width:100%; margin-top:22px; padding:16px; border-radius:14px; background:var(--brand); color:#14100A;
+           font-weight:800; font-size:17px; text-decoration:none; }
+    .btn.ghost { background:transparent; color:var(--ink); border:1.5px solid #2A3040; margin-top:12px; font-size:15px; padding:13px; }
+    .stores { display:flex; gap:10px; justify-content:center; margin-top:18px; flex-wrap:wrap; }
+    .stores img { height:44px; width:auto; }
+    .note { font-size:13px; margin-top:22px; color:#7C8697; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="logo">LOAD<span class="q">Q</span><span class="mark"></span></div>
+    <h1>L'app LoadQ pour passagers <span class="en">· The LoadQ passenger app</span></h1>
+    <p id="msg">Ouverture de la boutique…<br /><span class="en">Opening the store…</span></p>
+    <a id="go" class="btn" href="#">Télécharger LoadQ · Get LoadQ</a>
+    <a id="have" class="btn ghost" href="loadq://sign-in?role=passenger&mode=signup">J'ai déjà LoadQ — ouvrir · I already have LoadQ — open</a>
+    <p>À l'ouverture de l'app, choisissez <b style="color:#fff">« Passager »</b>.<br /><span class="en">When the app opens, choose “Passenger”.</span></p>
+    <div class="stores" id="stores">
+      <a href="https://apps.apple.com/ca/app/id6770652996"><img src="/assets/badge-app-store.png" alt="App Store" /></a>
+      <a href="https://play.google.com/store/apps/details?id=ca.loadq.app"><img src="/assets/badge-google-play.png" alt="Google Play" /></a>
+    </div>
+    <p class="note">LoadQ · Concord Express Co Inc.</p>
+  </div>
+  <script>
+    (function () {
+      var ua = navigator.userAgent || "";
+      var ios = "https://apps.apple.com/ca/app/id6770652996";
+      var play = "https://play.google.com/store/apps/details?id=ca.loadq.app";
+      var path = "sign-in?role=passenger&mode=signup";
+      var go = document.getElementById("go"), have = document.getElementById("have"), msg = document.getElementById("msg");
+      var target = null;
+      if (/Android/i.test(ua)) {
+        // opens LoadQ at passenger sign-up if installed, otherwise Google Play
+        target = "intent://" + path + "#Intent;scheme=loadq;package=ca.loadq.app;S.browser_fallback_url=" + encodeURIComponent(play) + ";end";
+        have.style.display = "none";
+      } else if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+        target = ios;
+      }
+      if (target) {
+        go.setAttribute("href", target);
+        document.getElementById("stores").style.display = "none";
+        setTimeout(function () { window.location.href = target; }, 400);
+      } else {
+        // computer: show both stores, no automatic redirect
+        go.style.display = "none"; have.style.display = "none";
+        msg.innerHTML = "Ouvrez ce lien sur votre téléphone, ou choisissez votre boutique :<br /><span class='en'>Open this link on your phone, or pick your store:</span>";
+      }
+    })();
+  </script>
+</body>
+</html>
