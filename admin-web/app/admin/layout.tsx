@@ -26,7 +26,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       if (!session) { router.replace("/login"); return; }
       try {
         const admin = await api.isAdmin();
-        if (!admin) { await supabase.auth.signOut(); router.replace("/login"); return; }
+        if (!admin) { await supabase.auth.signOut({ scope: "local" }); router.replace("/login"); return; }
         setOk(true);
       } catch { router.replace("/login"); }
     })();
@@ -51,7 +51,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <button key={l} className={"chip" + (lang === l ? " on" : "")} style={{ fontSize: 11, padding: "4px 10px" }} onClick={() => setLang(l)}>{LANG_LABEL[l]}</button>
             ))}
           </div>
-          <button className="nav" style={{ padding: "8px 12px" }} onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}>
+          <button className="nav" style={{ padding: "8px 12px" }} onClick={async () => { await supabase.auth.signOut({ scope: "local" }); router.replace("/login"); }}>
             <LogOut size={15} strokeWidth={2} style={{ flex: "none" }} />{t("signOut")}
           </button>
         </div>

@@ -434,7 +434,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           {/* Sign out on the shared tablet, so the next writer signs in as themselves. */}
           <span onClick={async () => {
               if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
-              await supabase.auth.signOut(); location.reload();
+              await supabase.auth.signOut({ scope: "local" }); location.reload();
             }}
             style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
               border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
@@ -1228,7 +1228,7 @@ function SignIn() {
 }
 function SignOut() {
   const C = useC();
-  return <div onClick={async () => { await supabase.auth.signOut(); location.reload(); }}
+  return <div onClick={async () => { await supabase.auth.signOut({ scope: "local" }); location.reload(); }}
     style={{ marginTop: 18, display: "inline-flex", alignItems: "center", gap: 7, color: C.ink2, fontWeight: 700, cursor: "pointer", fontSize: 13.5 }}>
     <LogOut size={15} /> Se déconnecter</div>;
 }

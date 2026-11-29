@@ -34,7 +34,7 @@ export default function Login() {
     try {
       const admin = await api.isAdmin();
       if (!admin) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
         setBusy(false);
         setErr("This account isn't a LoadQ admin. Ask an owner for access.");
         return;

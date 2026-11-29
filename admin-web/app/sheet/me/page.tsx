@@ -81,7 +81,7 @@ export default function MePage() {
 
   const signOut = async () => {
     if (!await ask.confirm("Se déconnecter de la tablette ?", { ok: "Se déconnecter" })) return;
-    await supabase.auth.signOut(); location.href = "/sheet";
+    await supabase.auth.signOut({ scope: "local" }); location.href = "/sheet";
   };
 
   // group by day
