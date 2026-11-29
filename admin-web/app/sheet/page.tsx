@@ -144,6 +144,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [rows, setRows] = useState<Row[]>([]);
   // Ottawa label per driver (UG → Montréal daily rules) and the 14:00 roll call state.
   const [ottawa, setOttawa] = useState<Record<string, { ottawa: boolean }>>({});
+  // GPS arrival / departure at this lot today, per driver (loadq_lot_visits).
+  const [lotTimes, setLotTimes] = useState<Record<string, { arrived: string | null; left: string | null; here: boolean }>>({});
   const [roll, setRoll] = useState<any>(null);
   const [rollOpen, setRollOpen] = useState(false);
   const [reqs, setReqs] = useState<Req[]>([]);
@@ -200,11 +202,13 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     ]);
     setRows((data ?? []) as Row[]);
     const ids = ((data ?? []) as Row[]).map((r) => r.driver_id);
-    const [{ data: ot }, { data: rc }] = await Promise.all([
+    const [{ data: ot }, { data: rc }, { data: lt }] = await Promise.all([
       ids.length ? supabase.rpc("loadq_ottawa_flags", { p_ids: ids }) : Promise.resolve({ data: {} } as any),
       supabase.rpc("loadq_rollcall_state", { p_zone: line.zone_id, p_dest: line.destination }),
+      ids.length ? supabase.rpc("loadq_lot_times", { p_zone: line.zone_id, p_ids: ids }) : Promise.resolve({ data: {} } as any),
     ]);
     setOttawa(ot ?? {});
+    setLotTimes(lt ?? {});
     setRoll(rc?.ok && rc.applies ? rc : null);
     setReqs((rq ?? []) as Req[]);
     setAbsent((ab ?? []) as Absent[]);
@@ -505,6 +509,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                   <div style={{ fontSize: 13, color: C.ink2, marginTop: 1 }}>
                     {r.car ?? "—"}{r.color ? ` · ${r.color}` : ""}{r.seats != null ? ` · ${r.seats} places` : ""}
                     {r.placeholder_plate && <span style={{ color: C.amber }}> · plaque provisoire</span>}
+                    {lotTimes[r.driver_id]?.arrived && (() => {
+                      const t = (x: string) => new Date(x).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" });
+                      const v = lotTimes[r.driver_id];
+                      return <span title="Selon le GPS de son téléphone" style={{ color: C.ink2 }}> · arrivé {t(v.arrived!)}{v.here ? " · au lot" : v.left ? ` · parti ${t(v.left)}` : ""}</span>;
+                    })()}
                     {r.self_joined
                       ? <span style={{ color: C.faint }}> · inscrit via l'app</span>
                       : r.added_by_name ? <span style={{ color: C.faint }}> · ajouté par {r.added_by_name}</span> : null}
