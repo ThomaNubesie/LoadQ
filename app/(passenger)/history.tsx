@@ -12,6 +12,7 @@ import { useZones } from "../../hooks/useZones";
 import { useStrings } from "../../hooks/useStrings";
 import { loadActiveZone } from "../../utils/zoneStore";
 import PassengerBottomNav from "../../components/PassengerBottomNav";
+import ClaimTripLink from "../../components/ClaimTripLink";
 import { RefreshCw, Inbox } from "lucide-react-native";
 
 // Filter chips for the activity feed. Default is "today" (since 4 AM local).
@@ -237,6 +238,7 @@ export default function PassengerHistoryScreen() {
             This week: {weekTrips.length} trip{weekTrips.length === 1 ? "" : "s"} · spent C${weekSpent.toFixed(0)} · saved C${Math.round(weekSavings.bus)} vs bus
           </Text>
         </View>
+        <ClaimTripLink onClaimed={() => load(true)} />
       </ScrollView>
 
       <PassengerBottomNav />
