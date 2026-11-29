@@ -22,7 +22,7 @@ const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 
 const ORANGE = "#FF8A1A", BG = "#15171C", CARD = "#1F2229", LINE = "#2C303A", MUTED = "#9AA1AD", SOFT = "#C9CED6";
 const COLOR_FR: Record<string, string> = { gray: "grise", grey: "grise", black: "noire", white: "blanche", silver: "argent", blue: "bleue",
-  red: "rouge", green: "verte", beige: "beige", brown: "brune", gold: "or", orange: "orange", yellow: "jaune", burgundy: "bordeaux" };
+  red: "rouge", green: "verte", beige: "beige", brown: "brune", gold: "dorée", orange: "orange", yellow: "jaune", burgundy: "bordeaux" };
 const first = (n?: string | null) => { const f = (n ?? "").trim().split(/\s+/)[0] ?? ""; return f ? f[0].toUpperCase() + f.slice(1).toLowerCase() : ""; };
 const cap = (s?: string | null) => (s ?? "").trim().toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 const fr$ = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " $";
@@ -55,6 +55,11 @@ async function loadFonts() {
   return fonts;
 }
 
+const Arrow = ({ size = 30, color = ORANGE }: { size?: number; color?: string }) => (
+  <svg width={size} height={size * 0.64} viewBox="0 0 22 14" style={{ margin: `0 ${size * 0.4}px` }}>
+    <path d="M1 7h18M13 1l6 6-6 6" stroke={color} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 const Step = ({ n, fr, en, children }: { n: number; fr: string; en: string; children?: any }) => (
   <div style={{ display: "flex", marginBottom: 26 }}>
     <div style={{ display: "flex", width: 58, height: 58, borderRadius: 29, backgroundColor: ORANGE, color: BG, fontSize: 30, fontWeight: 900,
@@ -88,12 +93,12 @@ function Card({ s }: { s: Seat }) {
       <div style={{ display: "flex", fontSize: 62, fontWeight: 900, color: "#fff", marginTop: 10 }}>{many(s) ? `Payez vos ${nos(s).length} places` : "Payez votre place"}</div>
       <div style={{ display: "flex", fontSize: 32, color: MUTED, marginTop: 6 }}>{many(s) ? `Pay for your ${nos(s).length} seats` : "Pay for your seat"}</div>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 32, backgroundColor: CARD, border: `2px solid ${LINE}`, borderRadius: 22, padding: "24px 28px" }}>
-        <div style={{ display: "flex", fontSize: 38, fontWeight: 900, color: "#fff" }}>{s.origin}<span style={{ color: ORANGE, margin: "0 16px" }}>→</span>{s.destination}</div>
+        <div style={{ display: "flex", alignItems: "center", fontSize: 38, fontWeight: 900, color: "#fff" }}>{s.origin}<Arrow size={34} />{s.destination}</div>
         <div style={{ display: "flex", fontSize: 25, color: SOFT, marginTop: 10 }}>{`${placeFr(s)} · ${carFr(s)}${s.plate ? ` · ${s.plate}` : ""}${s.driver ? ` · chauffeur : ${first(s.driver)}` : ""}`}</div>
         <div style={{ display: "flex", fontSize: 25, color: SOFT, marginTop: 4 }}>{`${placeEn(s)} · ${carEn(s)}${s.plate ? ` · ${s.plate}` : ""}${s.driver ? ` · driver: ${first(s.driver)}` : ""}`}</div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 38 }}>
-        <Step n={1} fr="Ouvrez votre app bancaire → Virement Interac" en="Open your banking app → Interac e-Transfer" />
+        <Step n={1} fr="Ouvrez votre app bancaire › Virement Interac" en="Open your banking app › Interac e-Transfer" />
         <Step n={2} fr={`Envoyez ${fr$(s.fare_cents)} à`} en={`Send ${en$(s.fare_cents)} to`}><Chip t={INTERAC_TO} /></Step>
         <Step n={3} fr="Dans le message, écrivez votre référence" en="In the message, write your reference"><Chip t={s.reference} big /></Step>
         <Step n={4} fr={many(s) ? "C'est tout : vos places sont confirmées dès que le virement arrive." : "C'est tout : votre place est confirmée dès que le virement arrive."}
@@ -163,12 +168,22 @@ Deno.serve(async (req) => {
     f.set("To", `+1${digits}`);
     FROM.startsWith("MG") ? f.set("MessagingServiceSid", FROM) : f.set("From", FROM);
     f.set("Body", textFor(s));
-    f.append("MediaUrl", `${URL_}/functions/v1/loadq-seat-interac?id=${s.seat_id}`);
+    // Only attach the card if it actually renders (Twilio fails the WHOLE message when the
+    // media URL errors or times out); otherwise the passenger still gets the instructions.
+    const media = `${URL_}/functions/v1/loadq-seat-interac?id=${s.seat_id}`;
+    let withMedia = false;
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
+      const probe = await fetch(media, { signal: ctl.signal }); clearTimeout(t);
+      withMedia = probe.ok && (probe.headers.get("content-type") ?? "").startsWith("image/");
+      await probe.arrayBuffer().catch(() => null);
+    } catch { withMedia = false; }
+    if (withMedia) f.append("MediaUrl", media);
     const tw = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, { method: "POST",
       headers: { Authorization: "Basic " + btoa(`${SID}:${TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" }, body: f });
     const tj = await tw.json().catch(() => ({}));
     if (!tw.ok) return json({ ok: false, error: "sms_failed", detail: String(tj?.message ?? "").slice(0, 200) }, 502);
-    return json({ ok: true, sid: tj.sid, to: `+1${digits}` });
+    return json({ ok: true, sid: tj.sid, to: `+1${digits}`, mms: withMedia });
   } catch (e) {
     return json({ ok: false, error: "unhandled", detail: String((e as Error)?.message ?? e).slice(0, 200) }, 500);
   }
