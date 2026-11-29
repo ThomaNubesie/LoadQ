@@ -975,7 +975,7 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
         + `2. Touchez « Se connecter » et entrez votre courriel : ${em}\n`
         + `3. Entrez le code à 6 chiffres reçu par courriel.${docsFr}\n\n`
         + `Welcome to LOADQ, ${fn}! Your driver account is ready. Install the LoadQ app (links above), tap "Sign in", enter ${em}, then the 6-digit code sent to that email.${docsEn}`;
-      const { data: sm, error: se } = await supabase.functions.invoke("loadq-send-sms", { body: { to: f.phone.trim(), body } });
+      const { data: sm, error: se } = await supabase.functions.invoke("loadq-send-sms", { body: { to: f.phone.trim(), body, kind: "driver_signin" } });
       texted = se || !sm?.ok ? " · texto de connexion NON envoyé" : " · texto de connexion envoyé";
     }
     onDone(`${f.name.trim()} inscrit et ajouté au #${data.position ?? nextPos}` +

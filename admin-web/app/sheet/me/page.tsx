@@ -61,6 +61,7 @@ export default function MePage() {
   const [list, setList] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [myId, setMyId] = useState<string | null>(null);
+  const [sms, setSms] = useState<{ by_day: { day: string; kind: string; sent: number; failed: number }[]; recent: any[] } | null>(null);
   const [cash, setCash] = useState<{ today_cents: number; today_count: number; days: { day: string; cents: number; count: number }[] } | null>(null);
 
   const load = async (who: string | null) => {
@@ -72,6 +73,10 @@ export default function MePage() {
     setW(data.writer); setEvents(data.events ?? []); setCanAll(!!data.can_see_all); setState("ready");
     const c = await supabase.rpc("loadq_writer_cash", { p_writer: who });
     setCash(c.data?.ok ? c.data : null);
+    if (data.can_see_all && !sms) {
+      const st = await supabase.rpc("loadq_sms_stats", { p_days: 14 });
+      if (st.data?.ok) setSms(st.data);
+    }
     if (data.can_see_all && !list) {
       const o = await supabase.rpc("loadq_writers_overview");
       if (o.data?.ok) setList(o.data.writers);
@@ -157,6 +162,32 @@ export default function MePage() {
                 )}
               </div>
             )}
+
+            {canAll && sms && viewingSelf && (() => {
+              const KINDS: Record<string, string> = { interac_card: "Carte Interac", receipt: "Reçu", driver_signin: "Connexion chauffeur",
+                pay_link: "Lien carte", login_code: "Code tablette", other: "Autre" };
+              const days = Array.from(new Set(sms.by_day.map((r) => r.day))).slice(0, 14);
+              const kinds = Array.from(new Set(sms.by_day.map((r) => r.kind)));
+              const cell = (d: string, k: string) => sms.by_day.find((r) => r.day === d && r.kind === k);
+              return (
+                <div style={{ marginTop: 14, background: "#fff", border: `1px solid ${LINE}`, borderRadius: 14, padding: "14px 18px" }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: FAINT, letterSpacing: .5, marginBottom: 8 }}>TEXTOS ENVOYÉS · 14 JOURS</div>
+                  {!days.length ? <div style={{ fontSize: 14, color: INK2 }}>Aucun texto enregistré pour l'instant.</div> : (
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ borderCollapse: "collapse", fontSize: 13.5, width: "100%" }}>
+                        <thead><tr><th style={{ textAlign: "left", padding: "5px 8px", borderBottom: `1px solid ${LINE}` }}>Jour</th>
+                          {kinds.map((k) => <th key={k} style={{ textAlign: "right", padding: "5px 8px", borderBottom: `1px solid ${LINE}` }}>{KINDS[k] ?? k}</th>)}</tr></thead>
+                        <tbody>{days.map((d) => (
+                          <tr key={d}><td style={{ padding: "5px 8px", borderBottom: `1px solid ${LINE}` }}>{new Date(d + "T12:00:00").toLocaleDateString("fr-CA", { weekday: "short", day: "numeric", month: "short" })}</td>
+                            {kinds.map((k) => { const c = cell(d, k); return <td key={k} style={{ textAlign: "right", padding: "5px 8px", borderBottom: `1px solid ${LINE}` }}>
+                              {c ? <>{c.sent}{c.failed ? <span style={{ color: "#C62828" }}> ({c.failed} échec)</span> : null}</> : "—"}</td>; })}</tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div style={{ fontSize: 12.5, fontWeight: 800, color: FAINT, letterSpacing: .5, margin: "22px 0 8px" }}>
               HISTORIQUE · {events.length} action{events.length > 1 ? "s" : ""}{events.length >= 300 ? " (les 300 dernières)" : ""}

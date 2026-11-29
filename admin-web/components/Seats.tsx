@@ -175,6 +175,7 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
         to: s.phone,
         body: `LoadQ — votre place (${money(s.fare_cents)}). Payez ici : ${url}\n\n`
             + `Your LoadQ seat. Pay here: ${url}`,
+        kind: "pay_link", reference: s.reference,
       },
     });
     say(error || !data?.ok ? "SMS non envoyé." : `Lien envoyé au ${s.phone}.`, !!(error || !data?.ok));

@@ -182,6 +182,11 @@ Deno.serve(async (req) => {
     const tw = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, { method: "POST",
       headers: { Authorization: "Basic " + btoa(`${SID}:${TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" }, body: f });
     const tj = await tw.json().catch(() => ({}));
+    // log every text (2026-11-29)
+    await fetch(`${URL_}/rest/v1/loadq_sms_log`, { method: "POST",
+      headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ kind: "interac_card", to_digits: digits, reference: s.reference, sid: tj?.sid ?? null, ok: tw.ok,
+        mms: withMedia, error: tw.ok ? null : String(tj?.message ?? "").slice(0, 200), sent_by: mj?.driver_id ?? null }) }).catch(() => {});
     if (!tw.ok) return json({ ok: false, error: "sms_failed", detail: String(tj?.message ?? "").slice(0, 200) }, 502);
     return json({ ok: true, sid: tj.sid, to: `+1${digits}`, mms: withMedia });
   } catch (e) {

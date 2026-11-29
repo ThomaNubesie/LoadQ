@@ -59,6 +59,9 @@ Deno.serve(async (req) => {
       f.set("Body", `LOADQ : votre code de connexion à la feuille est ${code}. Valide 10 minutes.\nLOADQ: your sheet sign-in code is ${code}. Valid 10 minutes.`);
       const tw = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, {
         method: "POST", headers: { Authorization: "Basic " + btoa(`${SID}:${TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" }, body: f });
+      // log the text — never the code itself (2026-11-29)
+      await rest("loadq_sms_log", { method: "POST", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ kind: "login_code", to_digits: phone, ok: tw.ok, sent_by: w.driver_id }) }).catch(() => null);
       if (!tw.ok) return json({ ok: false, error: "sms_failed" }, 502);
       return json({ ok: true });
     }
