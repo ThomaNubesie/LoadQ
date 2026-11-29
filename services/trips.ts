@@ -25,6 +25,17 @@ export interface NetworkStat {
   avg_price:          number;
 }
 
+// Seats bought at the lot (on the writers' tablet) and attached to this passenger by phone
+// (2026-11-29). Same shape as an app trip so the history screen lists them alongside.
+async function lotTrips(days: number | null): Promise<Trip[]> {
+  try {
+    const { data } = await supabase.rpc("loadq_my_seat_trips", { p_days: days });
+    return Array.isArray(data) ? (data as Trip[]) : [];
+  } catch { return []; }
+}
+const mergeByDate = (a: Trip[], b: Trip[]) =>
+  [...a, ...b].sort((x, y) => new Date(y.created_at as any).getTime() - new Date(x.created_at as any).getTime());
+
 export const TripsAPI = {
   // Past 7 days of trips for the signed-in passenger.
   async listMine(): Promise<Trip[]> {
@@ -37,7 +48,7 @@ export const TripsAPI = {
       .eq("passenger_id", user.id)
       .gte("created_at", since)
       .order("created_at", { ascending: false });
-    return (data as Trip[]) ?? [];
+    return mergeByDate((data as Trip[]) ?? [], await lotTrips(7));
   },
 
   // Every trip the signed-in passenger has ever taken — used for the
@@ -50,7 +61,7 @@ export const TripsAPI = {
       .select("id, zone_id, destination_region, price_paid, created_at")
       .eq("passenger_id", user.id)
       .order("created_at", { ascending: false });
-    return (data as Trip[]) ?? [];
+    return mergeByDate((data as Trip[]) ?? [], await lotTrips(null));
   },
 
   // Aggregate stats across the network for the past 7 days.
