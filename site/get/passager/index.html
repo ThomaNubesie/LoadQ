@@ -65,7 +65,16 @@
       if (target) {
         go.setAttribute("href", target);
         document.getElementById("stores").style.display = "none";
-        setTimeout(function () { window.location.href = target; }, 400);
+        // Remember this visit so that, after a fresh install, LoadQ opens on passenger sign-up
+        // (the stores drop the link). Only a salted hash of the network address is kept, 2 h.
+        var moved = false, leave = function () { if (!moved) { moved = true; window.location.href = target; } };
+        try {
+          fetch("https://kzjptcpjpwlxfofzhyku.functions.supabase.co/loadq-install-hint", {
+            method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "mark", intent: "passenger", platform: /Android/i.test(ua) ? "android" : "ios" })
+          }).then(leave, leave);
+        } catch (e) { /* never block the store */ }
+        setTimeout(leave, 1200);
       } else {
         // computer: show both stores, no automatic redirect
         go.style.display = "none"; have.style.display = "none";
