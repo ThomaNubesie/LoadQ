@@ -933,11 +933,17 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
     if (error || !data?.ok) {
       // A non-2xx reply comes back as `error`; its body holds the real reason.
       let body: any = data;
-      try { body = body ?? await (error as any)?.context?.json?.(); } catch { /* keep generic */ }
+      // supabase-js hands back the HTTP response on error.context; its body has the reason.
+      try { if (!body) { const ctx = (error as any)?.context; body = typeof ctx?.json === "function" ? await ctx.clone().json() : null; } } catch { /* keep generic */ }
       setBusy(false);
       const why: Record<string, string> = {
         driver_exists: `Ce chauffeur existe déjà${body?.name ? ` (${body.name})` : ""} — cherchez-le par son nom.`,
-        email_already_registered: "Ce courriel a déjà un compte LoadQ.",
+        email_already_registered: body?.detail && /phone/i.test(body.detail)
+          ? "Ce numéro de téléphone est déjà sur un autre compte LoadQ."
+          : "Ce courriel a déjà un compte LoadQ — le chauffeur peut se connecter avec, ou utilisez un autre courriel.",
+        phone_on_driver: `Ce numéro appartient déjà au chauffeur ${body?.name ?? ""} — cherchez-le par son nom au lieu de le recréer.`,
+        seats_required: "Le nombre de places est requis.",
+        name_required: "Le nom est requis.",
         valid_email_required: "Un courriel valide est requis.",
         not_a_list_writer: "Vous n'avez pas le droit d'inscrire un chauffeur.",
       };
