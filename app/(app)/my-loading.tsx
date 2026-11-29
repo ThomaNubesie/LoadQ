@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import LotVisitsLine from "../../components/LotVisitsLine";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Image, Modal, ActivityIndicator } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -349,6 +350,7 @@ export default function MyLoadingScreen() {
       </View>
 
       <ScrollView contentContainerStyle={s.inner}>
+        <LotVisitsLine />
         {feederRun && (
           <TouchableOpacity
             onPress={() => router.push("/(app)/feeder" as any)}
