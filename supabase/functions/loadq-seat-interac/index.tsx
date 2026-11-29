@@ -1,0 +1,156 @@
+// loadq-seat-interac — the passenger's "Payez votre place" Interac card (2026-11-29, wording
+// approved by Thomas).
+//
+//   GET  ?id=<seat uuid>      -> the card as a PNG (the seat id is the unguessable key; Twilio
+//                                fetches the image from here)
+//   POST { seat_id }          -> texts the card + the approved text to the seat's passenger.
+//                                Caller must be a signed-in list writer (checked with their JWT).
+//
+// Deployed verify_jwt = false (Twilio's image fetch carries no JWT); the POST checks the writer
+// itself. When the transfer with the seat's reference lands, loadq-interac-inbound marks the
+// seat paid (loadq_seat_match_interac) and it turns green on the tablet.
+// The Interac address comes from the KOLIS_INTERAC_ADDRESS secret (same as loadq-scheduled).
+import React from "https://esm.sh/react@18.2.0";
+import { ImageResponse } from "https://deno.land/x/og_edge@0.0.6/mod.ts";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const SVC = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
+const INTERAC_TO = Deno.env.get("KOLIS_INTERAC_ADDRESS") ?? "";
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+
+const ORANGE = "#FF8A1A", BG = "#15171C", CARD = "#1F2229", LINE = "#2C303A", MUTED = "#9AA1AD", SOFT = "#C9CED6";
+const COLOR_FR: Record<string, string> = { gray: "grise", grey: "grise", black: "noire", white: "blanche", silver: "argent", blue: "bleue",
+  red: "rouge", green: "verte", beige: "beige", brown: "brune", gold: "or", orange: "orange", yellow: "jaune", burgundy: "bordeaux" };
+const first = (n?: string | null) => { const f = (n ?? "").trim().split(/\s+/)[0] ?? ""; return f ? f[0].toUpperCase() + f.slice(1).toLowerCase() : ""; };
+const cap = (s?: string | null) => (s ?? "").trim().toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+const fr$ = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " $";
+const en$ = (c: number) => "$" + (c / 100).toFixed(2);
+
+type Seat = { seat_id: string; seat_no: number; status: string; reference: string; fare_cents: number; passenger: string | null;
+  phone: string | null; driver: string | null; make: string | null; model: string | null; color: string | null; plate: string | null;
+  origin: string; destination: string };
+
+async function seat(id: string): Promise<Seat | null> {
+  const r = await fetch(`${URL_}/rest/v1/rpc/loadq_seat_card`, { method: "POST",
+    headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, "Content-Type": "application/json" }, body: JSON.stringify({ p_seat: id }) });
+  return r.ok ? await r.json() : null;
+}
+const carFr = (s: Seat) => [cap(s.make), cap(s.model), COLOR_FR[(s.color ?? "").toLowerCase()] ?? (s.color ?? "").toLowerCase()].filter(Boolean).join(" ");
+const carEn = (s: Seat) => [(s.color ?? "").toLowerCase(), cap(s.make), cap(s.model)].filter(Boolean).join(" ");
+
+let fonts: any[] | null = null;
+async function loadFonts() {
+  if (fonts) return fonts;
+  const get = (w: number) => fetch(`https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-${w}-normal.woff`).then((r) => r.arrayBuffer());
+  const [a, b, c] = await Promise.all([get(500), get(700), get(900)]);
+  fonts = [{ name: "Inter", data: a, weight: 500, style: "normal" }, { name: "Inter", data: b, weight: 700, style: "normal" },
+           { name: "Inter", data: c, weight: 900, style: "normal" }];
+  return fonts;
+}
+
+const Step = ({ n, fr, en, children }: { n: number; fr: string; en: string; children?: any }) => (
+  <div style={{ display: "flex", marginBottom: 26 }}>
+    <div style={{ display: "flex", width: 58, height: 58, borderRadius: 29, backgroundColor: ORANGE, color: BG, fontSize: 30, fontWeight: 900,
+      alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{n}</div>
+    <div style={{ display: "flex", flexDirection: "column", marginLeft: 22, flex: 1 }}>
+      <div style={{ display: "flex", fontSize: 30, fontWeight: 700, color: "#fff" }}>{fr}</div>
+      <div style={{ display: "flex", fontSize: 23, color: MUTED, marginTop: 4 }}>{en}</div>
+      {children}
+    </div>
+  </div>
+);
+const Chip = ({ t, big }: { t: string; big?: boolean }) => (
+  <div style={{ display: "flex", marginTop: 12, alignSelf: "flex-start", backgroundColor: "#fff", color: BG, borderRadius: 12,
+    padding: big ? "8px 20px" : "10px 18px", fontSize: big ? 40 : 30, fontWeight: big ? 900 : 700, letterSpacing: big ? 1 : 0 }}>{t}</div>
+);
+
+function Card({ s }: { s: Seat }) {
+  const name = first(s.passenger);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: 1080, height: 1500, backgroundColor: BG, fontFamily: "Inter", padding: "64px 64px 0" }}>
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <div style={{ display: "flex", fontSize: 58, fontWeight: 900, color: "#fff", letterSpacing: 1 }}>LOAD<span style={{ color: ORANGE }}>Q</span></div>
+        <div style={{ display: "flex", width: 25, height: 46, marginLeft: 12, backgroundColor: ORANGE, borderTopLeftRadius: 6, borderBottomLeftRadius: 6 }} />
+      </div>
+      <div style={{ display: "flex", marginTop: 46, fontSize: 36, fontWeight: 700, color: ORANGE }}>
+        {name ? `Bonjour ${name} !` : "Bonjour !"}<span style={{ color: MUTED, fontWeight: 500, fontSize: 30, marginLeft: 12 }}>{name ? `· Hi ${name}!` : "· Hi!"}</span>
+      </div>
+      <div style={{ display: "flex", fontSize: 62, fontWeight: 900, color: "#fff", marginTop: 10 }}>Payez votre place</div>
+      <div style={{ display: "flex", fontSize: 32, color: MUTED, marginTop: 6 }}>Pay for your seat</div>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 32, backgroundColor: CARD, border: `2px solid ${LINE}`, borderRadius: 22, padding: "24px 28px" }}>
+        <div style={{ display: "flex", fontSize: 38, fontWeight: 900, color: "#fff" }}>{s.origin}<span style={{ color: ORANGE, margin: "0 16px" }}>→</span>{s.destination}</div>
+        <div style={{ display: "flex", fontSize: 25, color: SOFT, marginTop: 10 }}>{`Place ${s.seat_no} · ${carFr(s)}${s.plate ? ` · ${s.plate}` : ""}${s.driver ? ` · chauffeur : ${first(s.driver)}` : ""}`}</div>
+        <div style={{ display: "flex", fontSize: 25, color: SOFT, marginTop: 4 }}>{`Seat ${s.seat_no} · ${carEn(s)}${s.plate ? ` · ${s.plate}` : ""}${s.driver ? ` · driver: ${first(s.driver)}` : ""}`}</div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 38 }}>
+        <Step n={1} fr="Ouvrez votre app bancaire → Virement Interac" en="Open your banking app → Interac e-Transfer" />
+        <Step n={2} fr={`Envoyez ${fr$(s.fare_cents)} à`} en={`Send ${en$(s.fare_cents)} to`}><Chip t={INTERAC_TO} /></Step>
+        <Step n={3} fr="Dans le message, écrivez votre référence" en="In the message, write your reference"><Chip t={s.reference} big /></Step>
+        <Step n={4} fr="C'est tout : votre place est confirmée dès que le virement arrive."
+              en="That's it: your seat is confirmed as soon as the transfer arrives." />
+      </div>
+      <div style={{ display: "flex", marginTop: "auto", marginBottom: 44, justifyContent: "space-between", fontSize: 23, color: "#7D8490" }}>
+        <span>Moving Canada one minivan at a time</span><span>support@loadq.ca</span>
+      </div>
+    </div>
+  );
+}
+
+function textFor(s: Seat) {
+  const name = first(s.passenger);
+  const drv = first(s.driver);
+  const fr = `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}. ` +
+    `Pour la payer, envoyez un virement Interac de ${fr$(s.fare_cents)} à ${INTERAC_TO} avec la référence ${s.reference} dans le message. ` +
+    `Votre place est confirmée dès que le virement arrive.`;
+  const en = `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}. ` +
+    `To pay, send an Interac e-Transfer of ${en$(s.fare_cents)} to ${INTERAC_TO} with the reference ${s.reference} in the message. ` +
+    `Your seat is confirmed as soon as the transfer arrives.`;
+  return `${fr}\n\n${en}`;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    if (!INTERAC_TO) return json({ ok: false, error: "interac_address_not_configured" }, 500);
+    if (req.method === "GET") {
+      const id = new URL(req.url).searchParams.get("id") ?? "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("not found", { status: 404 });
+      const s = await seat(id);
+      if (!s || !s.seat_id) return new Response("not found", { status: 404 });
+      return new ImageResponse(<Card s={s} />, { width: 1080, height: 1500, fonts: await loadFonts(),
+        headers: { "Cache-Control": "public, max-age=300" } });
+    }
+    if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+
+    // the caller must be a list writer
+    const auth = req.headers.get("Authorization") || "";
+    const me = await fetch(`${URL_}/rest/v1/rpc/loadq_list_writer_me`, { method: "POST",
+      headers: { apikey: ANON, Authorization: auth, "Content-Type": "application/json" }, body: "{}" });
+    const mj = me.ok ? await me.json() : null;
+    if (!mj?.can_write) return json({ ok: false, error: "not_a_list_writer" }, 403);
+
+    const b = await req.json().catch(() => ({}));
+    const s = await seat(String(b.seat_id ?? ""));
+    if (!s || !s.seat_id) return json({ ok: false, error: "not_found" }, 404);
+    if (s.status !== "awaiting") return json({ ok: false, error: "not_awaiting", status: s.status }, 400);
+    const digits = (s.phone ?? "").replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) return json({ ok: false, error: "no_phone" }, 400);
+
+    const SID = Deno.env.get("KOLIS_TWILIO_SID"), TOKEN = Deno.env.get("KOLIS_TWILIO_TOKEN"), FROM = Deno.env.get("KOLIS_TWILIO_FROM");
+    if (!SID || !TOKEN || !FROM) return json({ ok: false, error: "sms_not_configured" }, 500);
+    const f = new URLSearchParams();
+    f.set("To", `+1${digits}`);
+    FROM.startsWith("MG") ? f.set("MessagingServiceSid", FROM) : f.set("From", FROM);
+    f.set("Body", textFor(s));
+    f.append("MediaUrl", `${URL_}/functions/v1/loadq-seat-interac?id=${s.seat_id}`);
+    const tw = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, { method: "POST",
+      headers: { Authorization: "Basic " + btoa(`${SID}:${TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" }, body: f });
+    const tj = await tw.json().catch(() => ({}));
+    if (!tw.ok) return json({ ok: false, error: "sms_failed", detail: String(tj?.message ?? "").slice(0, 200) }, 502);
+    return json({ ok: true, sid: tj.sid, to: `+1${digits}` });
+  } catch (e) {
+    return json({ ok: false, error: "unhandled", detail: String((e as Error)?.message ?? e).slice(0, 200) }, 500);
+  }
+});

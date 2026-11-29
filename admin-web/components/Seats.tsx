@@ -13,13 +13,13 @@
 import { ask, askPrompt } from "@/components/Ask";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { X, CreditCard, Smartphone, UserRound, Check, Trash2, Copy } from "lucide-react";
+import { X, CreditCard, Smartphone, UserRound, Check, Trash2, Copy, Banknote } from "lucide-react";
 import SeatGlyph from "./SeatGlyph";
 import { BRAND_AZURE as AZURE } from "./Brand";
 
 export type Seat = {
   id: string; seat_no: number; name: string | null; phone: string | null;
-  channel: "app" | "point"; method: "card" | "interac" | null;
+  channel: "app" | "point"; method: "card" | "interac" | "cash" | null;
   status: "awaiting" | "paid"; fare_cents: number; reference: string; paid_at: string | null;
 };
 export type CarSeats = { entry_id: string; capacity: number; fare_cents: number; seats: Seat[] };
@@ -120,6 +120,22 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
       p_seat: d.id, p_accepted: true, p_disclosed: p.disclosure,
     });
     setPending(null); setAdding(null); setName(""); setPhone("");
+    // Approved 2026-11-29: the passenger gets the Interac card (amount + reference) by text as
+    // soon as they accept, if a number was given. The seat turns green on its own when it lands.
+    if (p.phone) await sendInterac(d.id, p.phone);
+  };
+
+  const sendInterac = async (seatId: string, phone: string) => {
+    const { data, error } = await supabase.functions.invoke("loadq-seat-interac", { body: { seat_id: seatId } });
+    say(error || !data?.ok ? "Instructions Interac non envoyées — réessayez avec ✉ Interac." : `Instructions Interac envoyées au ${phone}.`, !!(error || !data?.ok));
+  };
+
+  // Cash, taken by the writer at the lot. Recorded against the writer, who hands it over;
+  // LoadQ pays the driver for the seat like any other paid seat.
+  const markCash = async (s: Seat) => {
+    if (!await ask.confirm(`Avez-vous reçu ${money(s.fare_cents)} comptant de ${s.name ?? "place " + s.seat_no} ?\n\nLe montant est inscrit à votre nom — vous le remettez à Thomas.`, { ok: "Oui, reçu" })) return;
+    const d = await run(() => supabase.rpc("loadq_seat_mark_paid", { p_seat: s.id, p_method: "cash", p_reference: null }).then((r) => r.data));
+    if (!d?.ok) say(errText(d?.error), true); else say(`Comptant reçu — ${money(s.fare_cents)} à remettre.`);
   };
 
   const markPaid = async (s: Seat, method: "card" | "interac") => {
@@ -255,7 +271,7 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
                   </div>
                   <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>
                     {s.status === "paid"
-                      ? <>Payé {s.method === "card" ? "par carte" : "par Interac"} · <code>{s.reference}</code></>
+                      ? <>Payé {s.method === "card" ? "par carte" : s.method === "cash" ? "comptant" : "par Interac"} · <code>{s.reference}</code></>
                       : <>À encaisser · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>}
                   </div>
                 </div>
@@ -267,6 +283,8 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
                   <div style={{ display: "flex", gap: 6, alignItems: "stretch" }}>
                     <PayBtn C={C} title="Carte — créer le lien de paiement" onClick={() => cardLink(s)} />
                     <Mini C={C} label="Interac" title="Virement Interac reçu" onClick={() => markPaid(s, "interac")}><Smartphone size={15} /></Mini>
+                    {s.phone && <Mini C={C} label="✉ Interac" title="Renvoyer les instructions Interac par texto" onClick={() => sendInterac(s.id, s.phone!)}><Copy size={15} /></Mini>}
+                    <Mini C={C} label="Comptant" title="Payé comptant (reçu par l'écrivain)" onClick={() => markCash(s)}><Banknote size={15} /></Mini>
                     <Mini C={C} label="Libérer" title="Libérer la place" danger onClick={() => release(s)}><Trash2 size={15} /></Mini>
                   </div>
                 )}
@@ -535,7 +553,8 @@ function errText(e?: string) {
   return ({
     seat_taken: "Cette place est déjà prise.",
     seat_is_paid: "Une place payée ne se libère pas — il faut un remboursement.",
-    bad_method: "Carte ou Interac seulement — pas d'argent comptant.",
+    bad_method: "Mode de paiement inconnu.",
+    cash_writer_only: "Seul un écrivain de la feuille peut recevoir du comptant.",
     no_fare_for_route: "Aucun tarif réglé pour cette ligne.",
     no_vehicle_on_entry: "Ce chauffeur n'a pas de véhicule sur la feuille.",
     seat_out_of_range: "Cette voiture n'a pas autant de places.",

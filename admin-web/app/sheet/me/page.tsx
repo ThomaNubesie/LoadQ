@@ -61,6 +61,7 @@ export default function MePage() {
   const [list, setList] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [myId, setMyId] = useState<string | null>(null);
+  const [cash, setCash] = useState<{ today_cents: number; today_count: number; days: { day: string; cents: number; count: number }[] } | null>(null);
 
   const load = async (who: string | null) => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -69,6 +70,8 @@ export default function MePage() {
     const { data } = await supabase.rpc("loadq_writer_activity", { p_writer: who, p_limit: 300 });
     if (!data?.ok) { setState(data?.error === "sign_in" ? "signin" : "error"); return; }
     setW(data.writer); setEvents(data.events ?? []); setCanAll(!!data.can_see_all); setState("ready");
+    const c = await supabase.rpc("loadq_writer_cash", { p_writer: who });
+    setCash(c.data?.ok ? c.data : null);
     if (data.can_see_all && !list) {
       const o = await supabase.rpc("loadq_writers_overview");
       if (o.data?.ok) setList(o.data.writers);
@@ -139,6 +142,21 @@ export default function MePage() {
                   color: INK2, border: `1.5px solid ${LINE}`, borderRadius: 10, padding: "10px 14px" }}><LogOut size={16} /> Se déconnecter</span>
               )}
             </div>
+
+            {cash && (
+              <div style={{ marginTop: 14, background: cash.today_cents ? "#FFF7ED" : "#fff", border: `1px solid ${cash.today_cents ? "#FDBA74" : LINE}`, borderRadius: 14, padding: "14px 18px" }}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 800, color: FAINT, letterSpacing: .5 }}>COMPTANT À REMETTRE AUJOURD'HUI</span>
+                  <span style={{ fontSize: 22, fontWeight: 800, marginLeft: "auto" }}>{(cash.today_cents / 100).toFixed(2).replace(".", ",")} $</span>
+                  <span style={{ fontSize: 13, color: INK2 }}>{cash.today_count} place(s)</span>
+                </div>
+                {cash.days.length > 0 && (
+                  <div style={{ marginTop: 8, fontSize: 13, color: INK2, display: "flex", gap: 14, flexWrap: "wrap" }}>
+                    {cash.days.slice(0, 10).map((d) => <span key={d.day}>{new Date(d.day + "T12:00:00").toLocaleDateString("fr-CA", { day: "numeric", month: "short" })} : <b>{(d.cents / 100).toFixed(2).replace(".", ",")} $</b></span>)}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div style={{ fontSize: 12.5, fontWeight: 800, color: FAINT, letterSpacing: .5, margin: "22px 0 8px" }}>
               HISTORIQUE · {events.length} action{events.length > 1 ? "s" : ""}{events.length >= 300 ? " (les 300 dernières)" : ""}

@@ -214,6 +214,14 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   useEffect(() => { load(); }, [load]);
   // The 14:00 window opens on the clock, not on a data change: re-check every minute.
   useEffect(() => { const t = setInterval(() => load(), 60_000); return () => clearInterval(t); }, [load]);
+  // A seat waiting for Interac turns green when the transfer lands (matched on the server):
+  // check every 10 s while any seat on the line is still owing.
+  const anyOwing = Array.from(seats.values()).some((c) => c.seats.some((x) => x.status !== "paid"));
+  useEffect(() => {
+    if (!anyOwing) return;
+    const t = setInterval(() => load(), 10_000);
+    return () => clearInterval(t);
+  }, [anyOwing, load]);
 
   // The sheet is shared: someone else may add, and drivers sign themselves in.
   useEffect(() => {
@@ -940,9 +948,24 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
     }
     setBusy(false);
     const missing = DOC_KINDS.length - Object.keys(pending).length + failed.length;
+    // Approved 2026-11-29: text the new driver how to sign in on their phone.
+    let texted = "";
+    if (f.phone.trim()) {
+      const fn = f.name.trim().split(/\s+/)[0];
+      const em = f.email.trim().toLowerCase();
+      const docsFr = missing ? `\nIl vous reste ${missing} document(s) à fournir dans l'app (Vérification).` : "";
+      const docsEn = missing ? ` ${missing} document(s) still to upload in the app (Verification).` : "";
+      const body = `Bienvenue chez LOADQ, ${fn} ! Votre compte chauffeur est créé.\n`
+        + `1. Installez l'app LoadQ :\niPhone : https://apps.apple.com/ca/app/loadq/id6770652996\nAndroid : https://play.google.com/store/apps/details?id=ca.loadq.app\n`
+        + `2. Touchez « Se connecter » et entrez votre courriel : ${em}\n`
+        + `3. Entrez le code à 6 chiffres reçu par courriel.${docsFr}\n\n`
+        + `Welcome to LOADQ, ${fn}! Your driver account is ready. Install the LoadQ app (links above), tap "Sign in", enter ${em}, then the 6-digit code sent to that email.${docsEn}`;
+      const { data: sm, error: se } = await supabase.functions.invoke("loadq-send-sms", { body: { to: f.phone.trim(), body } });
+      texted = se || !sm?.ok ? " · texto de connexion NON envoyé" : " · texto de connexion envoyé";
+    }
     onDone(`${f.name.trim()} inscrit et ajouté au #${data.position ?? nextPos}` +
       (failed.length ? ` · ÉCHEC : ${failed.join(", ")} — reprenez-les dans son profil` : "") +
-      (missing ? ` · ${missing} document(s) à fournir` : " · 7 documents envoyés"), failed.length > 0);
+      (missing ? ` · ${missing} document(s) à fournir` : " · 7 documents envoyés") + texted, failed.length > 0);
   };
 
   const L = ({ children }: any) => <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: .7, textTransform: "uppercase", color: C.faint, margin: "0 0 6px" }}>{children}</div>;
