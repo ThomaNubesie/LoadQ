@@ -566,7 +566,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
         onDone={(m) => { setRollOpen(false); say(m); load(); }} />}
       {profileFor && <DriverProfile driverId={profileFor} onClose={() => setProfileFor(null)} onChanged={() => load()} />}
       {seatFor && (
-        <SeatPanel entryId={seatFor.entry_id} driver={seatFor.name} C={C}
+        <SeatPanel entryId={seatFor.entry_id} driver={seatFor.name} driverId={seatFor.driver_id} C={C}
           onClose={() => setSeatFor(null)}
           onChanged={() => load()}
           onDeparted={(rec) => { const e = seatFor.entry_id; setSeatFor(null); load(); setReceipt({ r: rec, entry: e }); }} />

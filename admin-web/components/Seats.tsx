@@ -62,12 +62,19 @@ export function SeatStrip({ car, C, onOpen }: { car: CarSeats | undefined; C: Pa
 }
 
 // ── the panel: fill seats, take the money, then let the car go ────────────────────────────
-export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }: {
-  entryId: string; driver: string; C: Pal;
+export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, onDeparted }: {
+  entryId: string; driver: string; driverId?: string; C: Pal;
   onClose: () => void; onChanged: () => void;
   onDeparted: (receipt: any) => void;
 }) {
   const [car, setCar] = useState<CarSeats | null>(null);
+  // The driver's phone and email, shown under their name (2026-11-29) — same writer-gated profile read.
+  const [contact, setContact] = useState<{ phone: string | null; email: string | null } | null>(null);
+  useEffect(() => {
+    if (!driverId) return;
+    supabase.rpc("loadq_sheet_driver_get", { p_driver: driverId })
+      .then(({ data }) => { if (data?.ok) setContact({ phone: data.driver.phone, email: data.driver.email }); });
+  }, [driverId]);
   const [fee, setFee] = useState(500);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
@@ -229,6 +236,13 @@ export function SeatPanel({ entryId, driver, C, onClose, onChanged, onDeparted }
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "15px 18px", borderBottom: `1px solid ${C.line}` }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 17, fontWeight: 800 }}>{driver}</div>
+            {contact && (contact.phone || contact.email) && (
+              <div style={{ fontSize: 13, marginTop: 2, display: "flex", gap: 12, flexWrap: "wrap" }}>
+                {contact.phone && <a href={`tel:${contact.phone}`} style={{ color: C.green, fontWeight: 700, textDecoration: "none" }}>
+                  ☎ {contact.phone.replace(/\D/g, "").slice(-10).replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")}</a>}
+                {contact.email && <a href={`mailto:${contact.email}`} style={{ color: C.ink2, textDecoration: "none" }}>{contact.email}</a>}
+              </div>
+            )}
             <div style={{ fontSize: 12.5, color: C.ink2, marginTop: 1 }}>
               {car ? `${car.capacity} places · ${money(car.fare_cents)} la place` : "…"}
             </div>
