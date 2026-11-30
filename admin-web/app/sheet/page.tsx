@@ -21,6 +21,7 @@
 import { ask, askPrompt, AskHost } from "@/components/Ask";
 import { DriverProfile } from "@/components/DriverProfile";
 import { DOC_KINDS, uploadDriverDoc } from "@/components/DriverDocs";
+import { CarPicker, COLOR_EN } from "@/components/CarPicker";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -931,7 +932,7 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
       body: {
         zone: line.zone_id, dest: line.destination, position: null,   // end of the line, decided by the database
         name: f.name.trim(), phone: f.phone.trim() || null, email: f.email.trim(),
-        make: f.make.trim() || null, model: f.model.trim() || null, color: f.color.trim() || null,
+        make: f.make.trim() || null, model: f.model.trim() || null, color: (COLOR_EN[f.color] ?? f.color).trim() || null,   // stored in English like the app
         seats: Number(f.seats), plate: f.plate.trim() || null,
         alias: initialName && initialName.toLowerCase() !== f.name.trim().toLowerCase() ? initialName : null,
         license_number: f.license_number.trim() || null,
@@ -1013,8 +1014,9 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
               <div><L>Courriel *</L>{I("email", "nom@exemple.com", "email")}</div>
             </div>
             <L>Voiture *</L>
-            <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1.2fr 1fr", gap: 11 }}>
-              {I("make", "Honda")}{I("model", "Odyssey")}{I("color", "Gray")}
+            <div style={{ marginBottom: 13 }}>
+              <CarPicker make={f.make} model={f.model} color={f.color} labels
+                onChange={(n) => setF((p) => ({ ...p, ...(n as any) }))} />
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 11 }}>
               <div><L>Plaque</L>{I("plate", "sinon provisoire")}</div>

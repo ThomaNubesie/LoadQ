@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { CarPicker, Chips, Label, COLOR_FR } from "@/components/CarPicker";
 import {
   Camera, Video, X, Send, Save, FileDown, Plus, ShieldAlert, WifiOff, Check,
 } from "lucide-react";
@@ -44,41 +45,9 @@ const DEFAULT_LOCATION = "140, rue George, Ottawa (Ontario)";
 // ── Vehicle / driver pickers (2026-11-29: "cars, models, colours, description of driver, number of
 // passengers should all be selectable"). Lists follow what is actually seen at the lots
 // (LoadQ fleet: Toyota/Honda ≈ 2/3, then Dodge, Hyundai, Kia, Chrysler…). "Autre" = type it.
-const MAKES = ["Toyota", "Honda", "Dodge", "Hyundai", "Kia", "Chrysler", "Nissan", "Mazda", "Ford", "Chevrolet", "Volkswagen"];
-const MODELS: Record<string, string[]> = {
-  Toyota: ["Sienna", "Corolla", "RAV4", "Camry", "Highlander"], Honda: ["Odyssey", "CR-V", "Pilot", "Civic", "Accord"],
-  Dodge: ["Grand Caravan", "Journey", "Durango"], Hyundai: ["Santa Fe", "Elantra", "Tucson", "Sonata"],
-  Kia: ["Carnival", "Sedona", "Sorento", "Sportage"], Chrysler: ["Pacifica", "Town & Country", "Voyager"],
-  Nissan: ["Rogue", "Quest", "Pathfinder", "Altima"], Mazda: ["Mazda5", "CX-5", "CX-9"], Ford: ["Transit", "Escape", "Explorer"],
-  Chevrolet: ["Equinox", "Traverse", "Express"], Volkswagen: ["Tiguan", "Routan", "Atlas"],
-};
-const COLORS: [string, string][] = [["Gris", "#8E9196"], ["Noir", "#1A1A1A"], ["Blanc", "#FFFFFF"], ["Argent", "#C9CCD1"], ["Rouge", "#C62828"],
-  ["Bleu", "#1F4FA3"], ["Beige", "#D8C7A6"], ["Brun", "#6B4A2B"], ["Vert", "#2E7D32"], ["Doré", "#C8A24A"], ["Orange", "#E8711A"]];
-const COLOR_FR: Record<string, string> = { gray: "Gris", grey: "Gris", black: "Noir", white: "Blanc", silver: "Argent", red: "Rouge", blue: "Bleu",
-  beige: "Beige", brown: "Brun", green: "Vert", gold: "Doré", orange: "Orange" };
 const SEX = ["Homme", "Femme"];
 const AGES = ["20–30 ans", "30–40 ans", "40–50 ans", "50 ans +"];
 const MARKS = ["Barbe", "Lunettes", "Casquette", "Capuche", "Manteau foncé", "Gilet réfléchissant"];
-
-function Chips({ options, value, onPick, multi, swatch }: { options: string[]; value: string | string[]; onPick: (v: string) => void;
-  multi?: boolean; swatch?: Record<string, string> }) {
-  const on = (o: string) => (multi ? (value as string[]).includes(o) : value === o);
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 7 }}>
-      {options.map((o) => (
-        <span key={o} onClick={() => onPick(o)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 9,
-          fontSize: 14, fontWeight: 700, cursor: "pointer", userSelect: "none", WebkitTapHighlightColor: "transparent",
-          border: `1.5px solid ${on(o) ? "#FF6B00" : "#E0D7C8"}`, background: on(o) ? "#FFF1E6" : "#fff", color: "#1A1917" }}>
-          {swatch?.[o] && <span style={{ width: 14, height: 14, borderRadius: 7, background: swatch[o], border: "1px solid #BBB" }} />}
-          {o}
-        </span>
-      ))}
-    </div>
-  );
-}
-function Label({ fr, en }: { fr: string; en: string }) {
-  return <div style={{ fontSize: 11, fontWeight: 800 }}>{fr}<span style={{ display: "block", fontWeight: 500, fontSize: 10, color: "#A8A29A", marginTop: 1 }}>{en}</span></div>;
-}
 
 export default function IncidentPage() {
   const [me, setMe] = useState<any>(null);
@@ -325,24 +294,8 @@ export default function IncidentPage() {
           <div style={{ gridColumn: "2 / -1", alignSelf: "end", fontSize: 12.5, color: "#1F7A4D", fontWeight: 700 }}>{plateHit ?? ""}</div>
 
           <div style={{ gridColumn: "1 / -1" }}>
-            <Label fr="Marque" en="Make" />
-            <Chips options={[...MAKES, "Autre"]} value={MAKES.includes(f.make) ? f.make : f.make ? "Autre" : ""}
-              onPick={(o) => { set("make", o === "Autre" ? "" : o); if (o !== f.make) set("model", ""); }} />
-            {f.make !== undefined && !MAKES.includes(f.make) && (
-              <input value={f.make ?? ""} onChange={(e) => set("make", e.target.value)} placeholder="Autre marque…"
-                style={{ marginTop: 8, width: 260, border: 0, borderBottom: "1px solid #D9CFC0", fontSize: 16, padding: "6px 4px", outline: "none" }} />)}
-          </div>
-          <div style={{ gridColumn: "1 / -1" }}>
-            <Label fr="Modèle" en="Model" />
-            {MODELS[f.make] && <Chips options={[...MODELS[f.make], "Autre"]} value={MODELS[f.make].includes(f.model) ? f.model : f.model ? "Autre" : ""}
-              onPick={(o) => set("model", o === "Autre" ? "" : o)} />}
-            {(!MODELS[f.make] || !MODELS[f.make].includes(f.model)) && (
-              <input value={f.model ?? ""} onChange={(e) => set("model", e.target.value)} placeholder={MODELS[f.make] ? "Autre modèle…" : "Modèle…"}
-                style={{ marginTop: 8, width: 260, border: 0, borderBottom: "1px solid #D9CFC0", fontSize: 16, padding: "6px 4px", outline: "none" }} />)}
-          </div>
-          <div style={{ gridColumn: "1 / -1" }}>
-            <Label fr="Couleur" en="Colour" />
-            <Chips options={COLORS.map((c) => c[0])} value={f.color ?? ""} swatch={Object.fromEntries(COLORS)} onPick={(o) => set("color", f.color === o ? "" : o)} />
+            <CarPicker make={f.make ?? ""} model={f.model ?? ""} color={f.color ?? ""}
+              onChange={(n) => setF((p: any) => ({ ...p, ...n }))} />
           </div>
           <div style={{ gridColumn: "1 / -1" }}>
             <Label fr="Nb de passagers" en="No. of passengers" />
