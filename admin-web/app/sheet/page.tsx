@@ -585,7 +585,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       )}
 
       {newFor !== null && line && (
-        <NewDriver initialName={newFor} line={line} nextPos={nextPos}
+        <NewDriver initialName={newFor} line={line} nextPos={nextPos} isAdmin={!!me?.is_admin}
           onClose={() => setNewFor(null)}
           onDone={(m, bad) => { setNewFor(null); say(m, { bad }); load(); }} />
       )}
@@ -899,14 +899,14 @@ function UrgenceDialog({ target, line, lineSize, C, onClose, onDone }: {
 }
 
 /* ------------------------------ new driver ------------------------------- */
-function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
-  initialName: string; line: Line; nextPos: number;
+function NewDriver({ initialName, line, nextPos, isAdmin, onClose, onDone }: {
+  initialName: string; line: Line; nextPos: number; isAdmin?: boolean;
   onClose: () => void; onDone: (m: string, bad?: boolean) => void;
 }) {
   const C = useC();
   const [f, setF] = useState({
     name: initialName, phone: "", email: "", make: "", model: "", color: "", seats: "",
-    plate: "", license_number: "", license_expires: "",
+    plate: "", license_number: "", license_expires: "", position: "",
   });
   const [docs, setDocs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -960,6 +960,22 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
     }
 
     // Upload the photos now that we have the driver's folder, then register them.
+    // Chosen position: find the new entry on the sheet and move it there.
+    let moved = "";
+    const want = parseInt(String(f.position).trim(), 10);
+    if (Number.isInteger(want) && want >= 1 && (data.position == null || want !== Number(data.position))) {
+      const { data: rowsNow } = await supabase.rpc("loadq_sheet", { p_zone: line.zone_id, p_dest: line.destination });
+      const entry = (Array.isArray(rowsNow) ? rowsNow : []).find((r: any) => r.driver_id === data.driver_id);
+      if (entry) {
+        let code: string | null = null;
+        if (!isAdmin) code = await askPrompt(`Placer ${f.name.trim()} au #${want}.\nCode d'autorisation (change deux fois par jour) :`);
+        if (isAdmin || code) {
+          const { data: mv } = await supabase.rpc("loadq_list_move", { p_entry: entry.entry_id, p_new_pos: want, p_code: code });
+          moved = mv?.ok ? ` · placé au #${want}` : " · position non changée (code ou droit refusé)";
+        } else moved = " · laissé à la fin (pas de code)";
+      }
+    }
+
     // A failed photo is reported by name — it used to be skipped silently.
     const failed: string[] = [];
     for (const k of DOC_KINDS) {
@@ -987,7 +1003,7 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
       const { data: sm, error: se } = await supabase.functions.invoke("loadq-send-sms", { body: { to: f.phone.trim(), body, kind: "driver_signin" } });
       texted = se || !sm?.ok ? " · texto de connexion NON envoyé" : " · texto de connexion envoyé";
     }
-    onDone(`${f.name.trim()} inscrit et ajouté au #${data.position ?? nextPos}` +
+    onDone(`${f.name.trim()} inscrit et ajouté au #${data.position ?? nextPos}` + moved +
       (failed.length ? ` · ÉCHEC : ${failed.join(", ")} — reprenez-les dans son profil` : "") +
       (missing ? ` · ${missing} document(s) à fournir` : " · 7 documents envoyés") + texted, failed.length > 0);
   };
@@ -1003,7 +1019,7 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
       <div style={{ width: "100%", maxWidth: 900, background: C.sheet, borderRadius: 16, marginTop: 20, overflow: "hidden" }}>
         <div style={{ padding: "18px 22px 4px", display: "flex", alignItems: "baseline", gap: 11 }}>
           <div style={{ fontSize: 21, fontWeight: 800 }}>Nouveau chauffeur</div>
-          <div style={{ fontSize: 13.5, color: C.faint }}>il sera le #{nextPos}</div>
+          <div style={{ fontSize: 13.5, color: C.faint }}>il sera le #{f.position || nextPos}</div>
           <X size={22} style={{ marginLeft: "auto", cursor: "pointer", color: C.faint }} onClick={onClose} />
         </div>
         <div style={{ padding: "12px 22px 18px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 22 }}>
@@ -1021,6 +1037,11 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 11 }}>
               <div><L>Plaque</L>{I("plate", "sinon provisoire")}</div>
               <div><L>Places passagers *</L>{I("seats", "7", "number")}</div>
+            </div>
+            {/* Chosen place in the line (2026-11-29). Empty = the end. Created at the end, then moved
+                there with the line's move rule (others shift back; a non-admin enters the code). */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 11 }}>
+              <div><L>Position (vide = à la fin)</L>{I("position", `fin (#${nextPos})`, "number")}</div>
             </div>
           </div>
           <div>
@@ -1056,7 +1077,7 @@ function NewDriver({ initialName, line, nextPos, onClose, onDone }: {
         <div style={{ borderTop: `1px solid ${C.line}`, padding: "14px 22px", display: "flex", gap: 10, justifyContent: "flex-end" }}>
           <div onClick={onClose} style={{ border: `1px solid ${C.line}`, borderRadius: 10, padding: "13px 22px", fontWeight: 800, fontSize: 14.5, color: C.ink2, cursor: "pointer" }}>Annuler</div>
           <div onClick={busy ? undefined : submit} style={{ background: C.rule, color: "#fff", borderRadius: 10, padding: "13px 22px", fontWeight: 800, fontSize: 14.5, cursor: "pointer", opacity: busy ? .6 : 1 }}>
-            {busy ? "Création…" : `Créer et ajouter au #${nextPos}`}
+            {busy ? "Création…" : `Créer et ajouter au #${f.position || nextPos}`}
           </div>
         </div>
       </div>
