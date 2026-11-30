@@ -41,6 +41,45 @@ type Recent = {
 const ZONE = "ottawa-universal-grocery";
 const DEFAULT_LOCATION = "140, rue George, Ottawa (Ontario)";
 
+// ── Vehicle / driver pickers (2026-11-29: "cars, models, colours, description of driver, number of
+// passengers should all be selectable"). Lists follow what is actually seen at the lots
+// (LoadQ fleet: Toyota/Honda ≈ 2/3, then Dodge, Hyundai, Kia, Chrysler…). "Autre" = type it.
+const MAKES = ["Toyota", "Honda", "Dodge", "Hyundai", "Kia", "Chrysler", "Nissan", "Mazda", "Ford", "Chevrolet", "Volkswagen"];
+const MODELS: Record<string, string[]> = {
+  Toyota: ["Sienna", "Corolla", "RAV4", "Camry", "Highlander"], Honda: ["Odyssey", "CR-V", "Pilot", "Civic", "Accord"],
+  Dodge: ["Grand Caravan", "Journey", "Durango"], Hyundai: ["Santa Fe", "Elantra", "Tucson", "Sonata"],
+  Kia: ["Carnival", "Sedona", "Sorento", "Sportage"], Chrysler: ["Pacifica", "Town & Country", "Voyager"],
+  Nissan: ["Rogue", "Quest", "Pathfinder", "Altima"], Mazda: ["Mazda5", "CX-5", "CX-9"], Ford: ["Transit", "Escape", "Explorer"],
+  Chevrolet: ["Equinox", "Traverse", "Express"], Volkswagen: ["Tiguan", "Routan", "Atlas"],
+};
+const COLORS: [string, string][] = [["Gris", "#8E9196"], ["Noir", "#1A1A1A"], ["Blanc", "#FFFFFF"], ["Argent", "#C9CCD1"], ["Rouge", "#C62828"],
+  ["Bleu", "#1F4FA3"], ["Beige", "#D8C7A6"], ["Brun", "#6B4A2B"], ["Vert", "#2E7D32"], ["Doré", "#C8A24A"], ["Orange", "#E8711A"]];
+const COLOR_FR: Record<string, string> = { gray: "Gris", grey: "Gris", black: "Noir", white: "Blanc", silver: "Argent", red: "Rouge", blue: "Bleu",
+  beige: "Beige", brown: "Brun", green: "Vert", gold: "Doré", orange: "Orange" };
+const SEX = ["Homme", "Femme"];
+const AGES = ["20–30 ans", "30–40 ans", "40–50 ans", "50 ans +"];
+const MARKS = ["Barbe", "Lunettes", "Casquette", "Capuche", "Manteau foncé", "Gilet réfléchissant"];
+
+function Chips({ options, value, onPick, multi, swatch }: { options: string[]; value: string | string[]; onPick: (v: string) => void;
+  multi?: boolean; swatch?: Record<string, string> }) {
+  const on = (o: string) => (multi ? (value as string[]).includes(o) : value === o);
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 7 }}>
+      {options.map((o) => (
+        <span key={o} onClick={() => onPick(o)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 9,
+          fontSize: 14, fontWeight: 700, cursor: "pointer", userSelect: "none", WebkitTapHighlightColor: "transparent",
+          border: `1.5px solid ${on(o) ? "#FF6B00" : "#E0D7C8"}`, background: on(o) ? "#FFF1E6" : "#fff", color: "#1A1917" }}>
+          {swatch?.[o] && <span style={{ width: 14, height: 14, borderRadius: 7, background: swatch[o], border: "1px solid #BBB" }} />}
+          {o}
+        </span>
+      ))}
+    </div>
+  );
+}
+function Label({ fr, en }: { fr: string; en: string }) {
+  return <div style={{ fontSize: 11, fontWeight: 800 }}>{fr}<span style={{ display: "block", fontWeight: 500, fontSize: 10, color: "#A8A29A", marginTop: 1 }}>{en}</span></div>;
+}
+
 export default function IncidentPage() {
   const [me, setMe] = useState<any>(null);
   const [ready, setReady] = useState(false);
@@ -82,6 +121,28 @@ export default function IncidentPage() {
     window.setTimeout(() => setToast((t) => (t?.msg === msg ? null : t)), 5000);
   };
   const set = (k: string, v: any) => setF((p: any) => ({ ...p, [k]: v }));
+  // Plate of a LoadQ car → make / model / colour filled in (only fields still empty).
+  const [plateHit, setPlateHit] = useState<string | null>(null);
+  useEffect(() => {
+    const plate = String(f.plate ?? "").replace(/[^A-Za-z0-9]/g, "");
+    if (plate.length < 4) { setPlateHit(null); return; }
+    const t = setTimeout(async () => {
+      const { data } = await supabase.rpc("loadq_vehicle_by_plate", { p_plate: plate });
+      if (!data?.found) { setPlateHit(null); return; }
+      setF((p: any) => ({ ...p, make: p.make || data.make || "", model: p.model || data.model || "",
+        color: p.color || COLOR_FR[String(data.color ?? "").toLowerCase()] || data.color || "" }));
+      setPlateHit("Véhicule LoadQ reconnu — marque, modèle et couleur remplis.");
+    }, 600);
+    return () => clearTimeout(t);
+  }, [f.plate]);
+  // Driver description = sex · age · marks · free note, kept as one text in driver_desc.
+  const descParts = String(f.driver_desc ?? "").split(" · ").filter(Boolean);
+  const descSex = descParts.find((x) => SEX.includes(x)) ?? "";
+  const descAge = descParts.find((x) => AGES.includes(x)) ?? "";
+  const descMarks = (descParts.find((x) => x.split(", ").every((m) => MARKS.includes(m))) ?? "").split(", ").filter(Boolean);
+  const descNote = descParts.filter((x) => !SEX.includes(x) && !AGES.includes(x) && !x.split(", ").every((m) => MARKS.includes(m))).join(" · ");
+  const setDesc = (sex: string, age: string, marks: string[], note: string) =>
+    set("driver_desc", [sex, age, marks.join(", "), note.replace(/ · /g, ", ")].filter((x) => x && x.trim()).join(" · "));   // note untrimmed so spaces can be typed
 
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
@@ -261,11 +322,41 @@ export default function IncidentPage() {
         <SecBar>VÉHICULE / VEHICLE</SecBar>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "18px 24px", padding: "18px 20px" }}>
           {Field({ k: "plate", fr: "N° de plaque", en: "Licence plate", mono: true })}
-          {Field({ k: "make", fr: "Marque", en: "Make" })}
-          {Field({ k: "color", fr: "Couleur", en: "Colour" })}
-          {Field({ k: "model", fr: "Modèle", en: "Model" })}
-          {Field({ k: "passengers", fr: "Nb de passagers", en: "No. of passengers" })}
-          {Field({ k: "driver_desc", fr: "Description du chauffeur", en: "Driver description" })}
+          <div style={{ gridColumn: "2 / -1", alignSelf: "end", fontSize: 12.5, color: "#1F7A4D", fontWeight: 700 }}>{plateHit ?? ""}</div>
+
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Label fr="Marque" en="Make" />
+            <Chips options={[...MAKES, "Autre"]} value={MAKES.includes(f.make) ? f.make : f.make ? "Autre" : ""}
+              onPick={(o) => { set("make", o === "Autre" ? "" : o); if (o !== f.make) set("model", ""); }} />
+            {f.make !== undefined && !MAKES.includes(f.make) && (
+              <input value={f.make ?? ""} onChange={(e) => set("make", e.target.value)} placeholder="Autre marque…"
+                style={{ marginTop: 8, width: 260, border: 0, borderBottom: "1px solid #D9CFC0", fontSize: 16, padding: "6px 4px", outline: "none" }} />)}
+          </div>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Label fr="Modèle" en="Model" />
+            {MODELS[f.make] && <Chips options={[...MODELS[f.make], "Autre"]} value={MODELS[f.make].includes(f.model) ? f.model : f.model ? "Autre" : ""}
+              onPick={(o) => set("model", o === "Autre" ? "" : o)} />}
+            {(!MODELS[f.make] || !MODELS[f.make].includes(f.model)) && (
+              <input value={f.model ?? ""} onChange={(e) => set("model", e.target.value)} placeholder={MODELS[f.make] ? "Autre modèle…" : "Modèle…"}
+                style={{ marginTop: 8, width: 260, border: 0, borderBottom: "1px solid #D9CFC0", fontSize: 16, padding: "6px 4px", outline: "none" }} />)}
+          </div>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Label fr="Couleur" en="Colour" />
+            <Chips options={COLORS.map((c) => c[0])} value={f.color ?? ""} swatch={Object.fromEntries(COLORS)} onPick={(o) => set("color", f.color === o ? "" : o)} />
+          </div>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Label fr="Nb de passagers" en="No. of passengers" />
+            <Chips options={["0", "1", "2", "3", "4", "5", "6", "7", "8"]} value={String(f.passengers ?? "")} onPick={(o) => set("passengers", f.passengers === o ? "" : o)} />
+          </div>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Label fr="Description du chauffeur" en="Driver description" />
+            <Chips options={SEX} value={descSex} onPick={(o) => setDesc(descSex === o ? "" : o, descAge, descMarks, descNote)} />
+            <Chips options={AGES} value={descAge} onPick={(o) => setDesc(descSex, descAge === o ? "" : o, descMarks, descNote)} />
+            <Chips options={MARKS} value={descMarks} multi
+              onPick={(o) => setDesc(descSex, descAge, descMarks.includes(o) ? descMarks.filter((m) => m !== o) : [...descMarks, o], descNote)} />
+            <input value={descNote} onChange={(e) => setDesc(descSex, descAge, descMarks, e.target.value)} placeholder="Autre détail (facultatif)…"
+              style={{ marginTop: 8, width: "100%", border: 0, borderBottom: "1px solid #D9CFC0", fontSize: 16, padding: "6px 4px", outline: "none" }} />
+          </div>
         </div>
 
         <SecBar>OBSERVATIONS (cocher / check all that apply)</SecBar>
