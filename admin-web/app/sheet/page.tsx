@@ -191,28 +191,36 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     })();
   }, []);
 
+  // Each refresh gets a number; an answer that comes back after a newer one started is dropped,
+  // and a FAILED refresh keeps what is on screen (2026-11-29: the sheet went blank and came back —
+  // a failed call (weak network, token renewal) returned nothing and wiped the list).
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
     if (!line) return;
-    const [{ data }, { data: rq }, { data: ab }, { data: st }] = await Promise.all([
+    const seq = ++loadSeq.current;
+    const [{ data, error: sheetErr }, { data: rq }, { data: ab }, { data: st }] = await Promise.all([
       supabase.rpc("loadq_sheet", { p_zone: line.zone_id, p_dest: line.destination }),
       supabase.rpc("loadq_sheet_requests", { p_zone: line.zone_id, p_dest: line.destination }),
       supabase.rpc("loadq_list_absent_today", { p_zone: line.zone_id, p_dest: line.destination }),
       // one call for every car's seats — a dozen round trips on a tethered tablet otherwise
       supabase.rpc("loadq_sheet_seats", { p_zone: line.zone_id, p_dest: line.destination }),
     ]);
-    setRows((data ?? []) as Row[]);
-    const ids = ((data ?? []) as Row[]).map((r) => r.driver_id);
+    if (seq !== loadSeq.current) return;                 // a newer refresh is on its way
+    if (sheetErr || !Array.isArray(data)) return;        // keep the list on screen; next refresh retries
+    setRows(data as Row[]);
+    const ids = (data as Row[]).map((r) => r.driver_id);
     const [{ data: ot }, { data: rc }, { data: lt }] = await Promise.all([
       ids.length ? supabase.rpc("loadq_ottawa_flags", { p_ids: ids }) : Promise.resolve({ data: {} } as any),
       supabase.rpc("loadq_rollcall_state", { p_zone: line.zone_id, p_dest: line.destination }),
       ids.length ? supabase.rpc("loadq_lot_times", { p_zone: line.zone_id, p_ids: ids }) : Promise.resolve({ data: {} } as any),
     ]);
-    setOttawa(ot ?? {});
-    setLotTimes(lt ?? {});
+    if (seq !== loadSeq.current) return;
+    if (ot) setOttawa(ot);
+    if (lt) setLotTimes(lt);
     setRoll(rc?.ok && rc.applies ? rc : null);
-    setReqs((rq ?? []) as Req[]);
-    setAbsent((ab ?? []) as Absent[]);
-    setSeats(st?.ok ? new Map((st.cars as CarSeats[]).map((c) => [c.entry_id, c])) : new Map());
+    if (Array.isArray(rq)) setReqs(rq as Req[]);
+    if (Array.isArray(ab)) setAbsent(ab as Absent[]);
+    if (st?.ok) setSeats(new Map((st.cars as CarSeats[]).map((c) => [c.entry_id, c])));
   }, [line]);
 
   useEffect(() => { load(); }, [load]);

@@ -202,6 +202,7 @@ export default function IncidentPage() {
   if (!me) return <Center>Connectez-vous depuis la feuille du jour.</Center>;
   if (!me.can_write) return <Center>Ce compte ne peut pas écrire ce registre.</Center>;
 
+  // Called as {Field({...})}, never <Field/>: see the note where they are used.
   const Field = ({ k, fr, en, auto, mono, wide }: any) => (
     <div style={{ gridColumn: wide ? "1 / -1" : undefined }}>
       <div style={{ position: "relative", fontSize: 11, fontWeight: 800 }}>
@@ -212,7 +213,7 @@ export default function IncidentPage() {
         style={{ width: "100%", marginTop: 7, border: 0, borderBottom: `1px solid #D9CFC0`, background: auto ? C.auto : "transparent", fontSize: 16, padding: "6px 4px", outline: "none", fontFamily: mono ? "ui-monospace,Menlo,monospace" : undefined, letterSpacing: mono ? 1 : undefined }} />
     </div>
   );
-  const Check = ({ k, fr, en }: any) => (
+  const ObsCheck = ({ k, fr, en }: any) => (
     <div onClick={() => set(k, !f[k])} style={{ display: "flex", gap: 11, alignItems: "flex-start", fontSize: 13.5, cursor: "pointer" }}>
       <div style={{ width: 26, height: 26, borderRadius: 5, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", border: `1.5px solid ${f[k] ? C.green : "#C9BDA9"}`, background: f[k] ? C.green : "transparent" }}>{f[k] ? <Check size={16} /> : null}</div>
       <div><b>{fr}</b><div style={{ fontSize: 11, color: C.faint }}>{en}</div></div>
@@ -251,28 +252,28 @@ export default function IncidentPage() {
         )}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "18px 24px", padding: "18px 20px" }}>
-          <Field k="incident_no" fr="N° d'incident" en="Incident No." auto mono />
-          <Field k="date" fr="Date" en="Date (AAAA-MM-JJ)" auto mono />
-          <Field k="time" fr="Heure" en="Time" auto mono />
-          <Field k="location" fr="Lieu" en="Location" auto wide />
+          {Field({ k: "incident_no", fr: "N° d'incident", en: "Incident No.", auto: true, mono: true })}
+          {Field({ k: "date", fr: "Date", en: "Date (AAAA-MM-JJ)", auto: true, mono: true })}
+          {Field({ k: "time", fr: "Heure", en: "Time", auto: true, mono: true })}
+          {Field({ k: "location", fr: "Lieu", en: "Location", auto: true, wide: true })}
         </div>
 
         <SecBar>VÉHICULE / VEHICLE</SecBar>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "18px 24px", padding: "18px 20px" }}>
-          <Field k="plate" fr="N° de plaque" en="Licence plate" mono />
-          <Field k="make" fr="Marque" en="Make" />
-          <Field k="color" fr="Couleur" en="Colour" />
-          <Field k="model" fr="Modèle" en="Model" />
-          <Field k="passengers" fr="Nb de passagers" en="No. of passengers" />
-          <Field k="driver_desc" fr="Description du chauffeur" en="Driver description" />
+          {Field({ k: "plate", fr: "N° de plaque", en: "Licence plate", mono: true })}
+          {Field({ k: "make", fr: "Marque", en: "Make" })}
+          {Field({ k: "color", fr: "Couleur", en: "Colour" })}
+          {Field({ k: "model", fr: "Modèle", en: "Model" })}
+          {Field({ k: "passengers", fr: "Nb de passagers", en: "No. of passengers" })}
+          {Field({ k: "driver_desc", fr: "Description du chauffeur", en: "Driver description" })}
         </div>
 
         <SecBar>OBSERVATIONS (cocher / check all that apply)</SecBar>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px 24px", padding: "16px 20px 6px" }}>
-          <Check k="obs_solicitation" fr="Sollicitation au trottoir" en="Curb / on-street solicitation" />
-          <Check k="obs_cash" fr="Paiement comptant observé" en="Cash payment observed" />
-          <Check k="obs_hailed" fr="Passager hélé dans la rue" en="Passenger hailed in the street" />
-          <Check k="obs_no_licence" fr="Aucun permis / identification visible" en="No visible licence / ID" />
+          {ObsCheck({ k: "obs_solicitation", fr: "Sollicitation au trottoir", en: "Curb / on-street solicitation" })}
+          {ObsCheck({ k: "obs_cash", fr: "Paiement comptant observé", en: "Cash payment observed" })}
+          {ObsCheck({ k: "obs_hailed", fr: "Passager hélé dans la rue", en: "Passenger hailed in the street" })}
+          {ObsCheck({ k: "obs_no_licence", fr: "Aucun permis / identification visible", en: "No visible licence / ID" })}
         </div>
 
         <div style={{ padding: "12px 20px 0", fontSize: 11, fontWeight: 800 }}>Description de l'incident
@@ -350,7 +351,7 @@ export default function IncidentPage() {
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, padding: "18px 20px 0" }}>
-          <Field k="recorded_by_name" fr="Consigné par (nom)" en="Recorded by (name)" auto />
+          {Field({ k: "recorded_by_name", fr: "Consigné par (nom)", en: "Recorded by (name)", auto: true })}
         </div>
 
         <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "18px 20px", borderTop: `1px solid ${C.line}`, marginTop: 14, flexWrap: "wrap" }}>
