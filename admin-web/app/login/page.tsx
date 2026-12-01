@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Wordmark } from "@/components/Brand";
 import { useRouter } from "next/navigation";
 import { supabase, api, e164, errMsg } from "@/lib/supabase";
 
@@ -49,8 +50,8 @@ export default function Login() {
 
   return (
     <div className="center">
-      <div className="card" style={{ width: 360 }}>
-        <div style={{ fontWeight: 900, fontSize: 24, color: "var(--accent)", letterSpacing: -0.5 }}>LoadQ</div>
+      <div className="card" style={{ width: 360, maxWidth: "100%" }}>
+        <Wordmark on="#232733" size={24} />
         <div className="sub" style={{ marginTop: 4, marginBottom: 18 }}>Operations console</div>
 
         <div className="row" style={{ marginBottom: 14 }}>

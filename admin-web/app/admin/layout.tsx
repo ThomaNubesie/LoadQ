@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
+import { Wordmark } from "@/components/Brand";
 import { supabase, api } from "@/lib/supabase";
 import { useLang, LANGS, LANG_LABEL, type I18nKey } from "@/lib/i18n";
 import { MapPin, ListOrdered, FileText, LogOut, ArrowLeftRight, Car } from "lucide-react";
@@ -39,7 +40,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="app">
       <aside className="side">
-        <div className="brand">LoadQ <small>· Admin</small></div>
+        <div className="brand" style={{ display: "flex", alignItems: "center", gap: 8 }}><Wordmark on="#1B1E25" size={19} /> <small>· Admin</small></div>
         {NAV.map((n) => (
           <Link key={n.href} href={n.href} className={"nav" + (isActive(n.href) ? " on" : "")}>
             <n.Icon size={17} strokeWidth={2} style={{ flex: "none" }} />{t(n.label)}

@@ -112,3 +112,19 @@ input, button, select { font-family: inherit; }
   .main { padding: 20px 16px; }
   .grid2 { grid-template-columns: 1fr; }
 }
+
+/* Phones (2026-12-01). Admin tables scroll sideways inside their card instead of widening
+   the page; the sheet's driver rows put their buttons on a second line under the name. */
+.main { min-width: 0; }
+@media (max-width: 720px) {
+  .main table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .side .brand { padding-bottom: 6px; }
+  .overlay { padding: 10px; }
+  .modal { padding: 16px; }
+}
+@media (max-width: 640px) {
+  .qrow { grid-template-columns: 40px 76px minmax(0, 1fr) !important; }
+  .qrow > div:first-child { font-size: 15px !important; }
+  .qrow img { width: 68px !important; }
+  .qrow .qbtns { grid-column: 1 / -1; justify-content: space-around; padding: 2px 6px 10px !important; }
+}

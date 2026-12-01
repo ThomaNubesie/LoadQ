@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/Brand";
 import Link from "next/link";
 
 // The root of admin.loadq.ca.
@@ -16,7 +17,7 @@ const LINKS = [
 export default function LoadqOpsHome() {
   return (
     <main style={S.wrap}>
-      <div style={S.brand}>Load<span style={{ color: "#FF8A1A" }}>Q</span></div>
+      <div style={S.brand}><Wordmark on="#15171C" size={30} /></div>
       <div style={S.sub}>Operations · Concord Express Co Inc.</div>
       <div style={S.grid}>
         {LINKS.map((l) => (

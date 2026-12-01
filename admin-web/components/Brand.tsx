@@ -24,10 +24,16 @@ export function inkOn(bg: string): string {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? BRAND_INK : "#FFFFFF";
 }
 
+// 2026-12-01: the real logo is "LOADQ" in capitals + the orange mark (left corners rounded),
+// bold 700. Proportions from the app's Wordmark.tsx: mark 0.82×size tall, 0.52×size wide,
+// 0.3×size gap, left radius 0.11×size, centred on the letters. Never title-case "LoadQ".
 export function Wordmark({ on, size = 20 }: { on: string; size?: number }) {
   return (
-    <span style={{ fontWeight: 900, fontSize: size, letterSpacing: -0.5, color: inkOn(on), lineHeight: 1 }}>
-      Load<span style={{ color: BRAND_ORANGE }}>Q</span>
+    <span aria-label="LOADQ" style={{ display: "inline-flex", alignItems: "center", lineHeight: 1, flex: "none",
+      fontFamily: "Helvetica, Arial, Inter, sans-serif", fontWeight: 700, fontSize: size, letterSpacing: 0, color: inkOn(on) }}>
+      LOAD<span style={{ color: BRAND_ORANGE, fontWeight: 700 }}>Q</span>
+      <span style={{ display: "inline-block", width: 0.52 * size, height: 0.82 * size, marginLeft: 0.3 * size,
+        background: BRAND_ORANGE, borderRadius: `${0.11 * size}px 0 0 ${0.11 * size}px` }} />
     </span>
   );
 }

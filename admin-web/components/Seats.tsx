@@ -1,4 +1,5 @@
 "use client";
+import { Wordmark } from "@/components/Brand";
 // LoadQ — seats and money, on the sheet.
 //
 // A car on LoadQ cannot leave with an unpaid passenger. That rule lives in the database
@@ -475,7 +476,7 @@ export function DepartureReceipt({ receipt, entryId, C, onClose }: {
     <Overlay onClose={onClose}>
       <div style={{ background: C.sheet, color: C.ink, borderRadius: 16, width: "min(460px, 94vw)", maxHeight: "92vh", overflowY: "auto" }}>
         <div style={{ padding: "16px 18px 13px", borderBottom: `1px solid ${C.line}` }}>
-          <div style={{ fontSize: 19, fontWeight: 900, letterSpacing: -0.5 }}>Load<span style={{ color: "#FF8A1A" }}>Q</span></div>
+          <Wordmark on="#FFFFFF" size={19} />
           <div style={{ fontSize: 12.5, color: C.ink2, marginTop: 2 }}>Départ enregistré · {r.driver}</div>
         </div>
         <div style={{ padding: "13px 18px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "9px 16px", fontSize: 12.5, borderBottom: `1px solid ${C.line}` }}>

@@ -1,4 +1,5 @@
 "use client";
+import { Wordmark } from "@/components/Brand";
 // LoadQ operating switches — admin.loadq.ca/settings
 //
 // Every gate built into LoadQ is a row in loadq_settings: whether new drivers must sign the
@@ -53,7 +54,7 @@ export default function SettingsPage() {
   return (
     <div style={S.wrap}>
       <div style={S.head}>
-        <span style={S.logo}>Load<span style={{ color: "#FF8A1A" }}>Q</span></span>
+        <Wordmark on="#FFFFFF" size={20} />
         <span style={S.crumb}>Operating switches</span>
       </div>
 
@@ -104,7 +105,8 @@ export default function SettingsPage() {
 }
 
 const S: Record<string, React.CSSProperties> = {
-  wrap:  { maxWidth: 620, margin: "0 auto", padding: "18px 16px 60px",
+  // Its own white page: the site's body is dark, and this page is drawn in dark ink.
+  wrap:  { maxWidth: 620, margin: "0 auto", padding: "18px 16px 60px", background: "#FFFFFF", minHeight: "100vh",
            fontFamily: "-apple-system,'Segoe UI',Roboto,Arial,sans-serif", color: "#15171C" },
   head:  { display: "flex", alignItems: "center", gap: 10, paddingBottom: 12,
            borderBottom: "1px solid #E6E9E7", marginBottom: 16 },

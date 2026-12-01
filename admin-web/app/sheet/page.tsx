@@ -407,7 +407,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
             // sheet below is about, so it should not read as chrome.
             style={{ background: BRAND_AZURE + "24", color: BRAND_AZURE, border: `1px solid ${BRAND_AZURE}66`,
                      borderRadius: 9, padding: "8px 11px", fontSize: 14.5, fontWeight: 800,
-                     outline: "none", maxWidth: 380 }}>
+                     outline: "none", maxWidth: "min(380px, 100%)", minWidth: 0, flex: "0 1 auto" }}>
             {/* The options carry no colour. The dropdown is drawn by the OS and follows the
                 SYSTEM light/dark setting, not the sheet's theme — forcing C.ink painted them
                 white-on-white in the dark theme. */}
@@ -494,7 +494,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           {rows.map((r) => {
             const img = getVehicleImageUrl(r.make, r.model, r.color);
             return (
-              <div key={r.entry_id} style={{
+              <div key={r.entry_id} className="qrow" style={{
                 display: "grid", gridTemplateColumns: "54px 104px 1fr auto", alignItems: "center",
                 borderBottom: `1px solid ${C.ruleSoft}`, minHeight: 70,
                 background: swapFrom?.entry_id === r.entry_id ? "#FFF6EC"
@@ -529,7 +529,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                   </div>
                   <SeatStrip car={seats.get(r.entry_id)} C={C} onOpen={() => setSeatFor(r)} />
                 </div>
-                <div style={{ display: "flex", gap: 4, padding: "0 8px", alignItems: "flex-start" }}>
+                <div className="qbtns" style={{ display: "flex", gap: 4, padding: "0 8px", alignItems: "flex-start" }}>
                   <IconBtn
                     title={swapFrom ? (swapFrom.entry_id === r.entry_id ? "Annuler l'échange" : `Échanger avec #${swapFrom.position}`) : "Échanger avec…"}
                     active={swapFrom?.entry_id === r.entry_id}
@@ -745,7 +745,7 @@ function AddRow({ line, nextPos, disabled, onAdded, onNew, onUrgence }: {
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 14px" }}>
           <Search size={18} style={{ color: C.faint, flex: "0 0 auto" }} />
           <input ref={box} value={q} onChange={(e) => setQ(e.target.value)} disabled={busy || disabled}
-            placeholder="Ajouter un chauffeur — tapez un nom…"
+            placeholder="Ajouter un chauffeur (nom)…"
             autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
             style={{ border: 0, outline: 0, fontSize: 17, width: "100%", padding: "16px 0", background: "transparent", color: C.ink }} />
           {q && <X size={18} style={{ color: C.faint, cursor: "pointer" }} onClick={() => { setQ(""); setHits([]); setSearched(false); }} />}
