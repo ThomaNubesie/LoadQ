@@ -9,6 +9,7 @@ import { X, Phone, ShieldCheck, Ban, Star, Camera } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { ask } from "@/components/Ask";
 import { DOC_KINDS, DOC_STATUS_FR, uploadDriverDoc } from "@/components/DriverDocs";
+import { CarPicker, COLOR_EN } from "@/components/CarPicker";
 
 type Veh = { id: string; make: string | null; model: string | null; year: number | null; color: string | null;
   plate: string | null; seats: number | null; is_active: boolean };
@@ -47,12 +48,31 @@ const Toggle = ({ full, on, set, label, icon, danger }: { full: boolean; on: boo
 );
 
 
+// − / + seat count; shows how many passengers that leaves (the driver takes one seat).
+function Stepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const b = { width: 40, height: 40, borderRadius: 9, border: "1.5px solid #D5DAE1", background: "#fff", fontSize: 20, fontWeight: 800, cursor: "pointer", color: "#15171C" } as const;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <button type="button" style={b} onClick={() => onChange(Math.max(2, value - 1))}>−</button>
+      <span style={{ minWidth: 26, textAlign: "center", fontSize: 18, fontWeight: 800 }}>{value}</span>
+      <button type="button" style={b} onClick={() => onChange(Math.min(15, value + 1))}>+</button>
+      <span style={{ fontSize: 12.5, color: "#6B7380" }}>= {Math.max(0, value - 1)} passager{value - 1 > 1 ? "s" : ""}</span>
+    </div>
+  );
+}
+const pill = (c: string) => ({ display: "inline-flex", alignItems: "center", padding: "9px 13px", borderRadius: 10, cursor: "pointer", fontWeight: 800,
+  fontSize: 13.5, color: "#fff", background: c, border: `1.5px solid ${c}`, WebkitTapHighlightColor: "transparent" } as const);
+
 export function DriverProfile({ driverId, onClose, onChanged }: { driverId: string; onClose: () => void; onChanged: () => void }) {
   const [level, setLevel] = useState<"full" | "basic">("basic");
   const [d, setD] = useState<Drv | null>(null);
   const [vehs, setVehs] = useState<Veh[]>([]);
   const [docs, setDocs] = useState<{ doc_type: string; label: string; status: string; expired: boolean; expires_on: string | null; notes: string | null }[]>([]);
   const [upFor, setUpFor] = useState<string | null>(null);
+  // New car (2026-11-30): same pickers as the new-driver form. seats count the driver (7 = 6 passengers).
+  const [adding, setAdding] = useState(false);
+  const [nv, setNv] = useState({ make: "", model: "", color: "", plate: "", seats: 7, useNow: true });
+  const [vMsg, setVMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [ott, setOtt] = useState<{ ottawa: boolean; manual: boolean | null; auto: boolean } | null>(null);
   const [ottMsg, setOttMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [ottBusy, setOttBusy] = useState(false);
@@ -81,6 +101,23 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [driverId]);
 
   const full = level === "full";
+
+  const addCar = async () => {
+    if (!nv.make.trim()) return setVMsg({ t: "Choisissez la marque.", bad: true });
+    const { data } = await supabase.rpc("loadq_sheet_vehicle_add", { p_driver: driverId, p_make: nv.make, p_model: nv.model,
+      p_color: COLOR_EN[nv.color] ?? nv.color, p_plate: nv.plate, p_seats: nv.seats, p_use_now: nv.useNow });
+    if (!data?.ok) return setVMsg({ t: data?.error === "bad_seats" ? "Nombre de places invalide." : "Ajout impossible.", bad: true });
+    setAdding(false); setNv({ make: "", model: "", color: "", plate: "", seats: 7, useNow: true });
+    setVMsg({ t: `Voiture ajoutée (${data.plate})` + (data.use?.on_line ? " — utilisée dans la file." : data.use?.reason === "seats_sold" ? " — pas changée dans la file : des places sont déjà vendues." : ".") });
+    await load(data.vehicle_id); onChanged();
+  };
+  const useCar = async (id: string) => {
+    const { data } = await supabase.rpc("loadq_sheet_vehicle_use", { p_driver: driverId, p_vehicle: id });
+    if (!data?.ok) return setVMsg({ t: "Changement impossible.", bad: true });
+    setVMsg({ t: data.on_line ? "Cette voiture est maintenant utilisée dans la file." : data.reason === "seats_sold"
+      ? "Voiture par défaut changée, mais pas dans la file : des places sont déjà vendues." : "Voiture par défaut changée." });
+    await load(id); onChanged();
+  };
 
   // Ottawa label: null = automatic (UG only in the last 30 days), true/false = a writer's choice.
   const setOttawa = async (v: boolean | null) => {
@@ -186,7 +223,7 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
             {ottMsg && <div style={{ marginTop: 7, fontSize: 13.5, fontWeight: 700, color: ottMsg.bad ? "#C62828" : "#1F8A4C" }}>{ottMsg.t}</div>}
 
             <div style={{ ...lab, marginTop: 18, fontSize: 12.5, color: "#15171C" }}>VÉHICULE</div>
-            {vehs.length > 1 && (
+            {vehs.length >= 1 && (
               <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 4 }}>
                 {vehs.map((x) => (
                   <span key={x.id} onClick={() => pickVeh(vehs, x.id)} style={{ padding: "7px 11px", borderRadius: 9, fontSize: 13, fontWeight: 700,
@@ -203,9 +240,35 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
                 <Field label="ANNÉE" value={v.year} onChange={(s) => setV({ ...v, year: s })} edit mode="numeric" />
                 <Field label="COULEUR" value={v.color} onChange={(s) => setV({ ...v, color: s })} edit />
                 <Field label="PLAQUE" value={v.plate} onChange={(s) => setV({ ...v, plate: s })} edit />
-                <Field label="PLACES" value={v.seats} onChange={(s) => setV({ ...v, seats: s })} edit mode="numeric" />
+                <div>
+                  <div style={lab}>PLACES (CHAUFFEUR COMPRIS)</div>
+                  <Stepper value={parseInt(v.seats || "0", 10) || 0} onChange={(n) => setV({ ...v, seats: String(n) })} />
+                </div>
               </div>
             ) : <div style={{ fontSize: 13.5, color: "#6B7380" }}>Aucun véhicule enregistré.</div>}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+              {vid && vehs.length > 1 && <span onClick={() => useCar(vid)} style={pill("#1D4ED8")}>Utiliser cette voiture pour la file</span>}
+              {!adding && <span onClick={() => { setAdding(true); setVMsg(null); }} style={pill("#FF8A1A")}>+ Ajouter une voiture</span>}
+            </div>
+            {adding && (
+              <div style={{ marginTop: 10, border: "1.5px solid #FFD2A8", background: "#FFF8F0", borderRadius: 12, padding: 12 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>Nouvelle voiture</div>
+                <CarPicker make={nv.make} model={nv.model} color={nv.color} onChange={(n) => setNv((p) => ({ ...p, ...n }))} />
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
+                  <div><div style={lab}>PLAQUE</div><input value={nv.plate} onChange={(e) => setNv({ ...nv, plate: e.target.value })} placeholder="sinon provisoire" style={inp} /></div>
+                  <div><div style={lab}>PLACES (CHAUFFEUR COMPRIS)</div><Stepper value={nv.seats} onChange={(n) => setNv({ ...nv, seats: n })} /></div>
+                </div>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 14, fontWeight: 600 }}>
+                  <input type="checkbox" checked={nv.useNow} onChange={(e) => setNv({ ...nv, useNow: e.target.checked })} style={{ width: 20, height: 20 }} />
+                  Utiliser cette voiture dans la file maintenant
+                </label>
+                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                  <span onClick={() => setAdding(false)} style={{ ...pill("#3A4150"), background: "#fff", color: "#3A4150" }}>Annuler</span>
+                  <span onClick={addCar} style={pill("#FF8A1A")}>Ajouter la voiture</span>
+                </div>
+              </div>
+            )}
+            {vMsg && <div style={{ marginTop: 8, fontSize: 13.5, fontWeight: 700, color: vMsg.bad ? "#C62828" : "#1F8A4C" }}>{vMsg.t}</div>}
 
             <div style={{ ...lab, marginTop: 20, fontSize: 12.5, color: "#15171C" }}>
               DOCUMENTS · {docs.filter((x) => x.status === "approved" && !x.expired).length}/{docs.length || 7} approuvés

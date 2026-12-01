@@ -29,7 +29,7 @@ import { getVehicleImageUrl } from "@/lib/vehicleImage";
 import { SeatStrip, SeatPanel, DepartureReceipt, type CarSeats } from "@/components/Seats";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import {
-  Search, X, ArrowLeftRight, Undo2, LogOut, RefreshCw, KeyRound,
+  Search, X, ArrowLeftRight, ArrowUpDown, Undo2, LogOut, RefreshCw, KeyRound,
   UserPlus, ShieldAlert, WifiOff, Camera, Check, Sun, SunMoon, Moon,
   UserRound, Phone, UserX, UserCheck, CreditCard, Siren,
 } from "lucide-react";
@@ -529,22 +529,25 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                   </div>
                   <SeatStrip car={seats.get(r.entry_id)} C={C} onOpen={() => setSeatFor(r)} />
                 </div>
-                <div style={{ display: "flex", gap: 7, padding: "0 12px" }}>
+                <div style={{ display: "flex", gap: 4, padding: "0 8px", alignItems: "flex-start" }}>
                   <IconBtn
                     title={swapFrom ? (swapFrom.entry_id === r.entry_id ? "Annuler l'échange" : `Échanger avec #${swapFrom.position}`) : "Échanger avec…"}
                     active={swapFrom?.entry_id === r.entry_id}
+                    label={swapFrom?.entry_id === r.entry_id ? "Annuler" : swapFrom ? "Échanger ici" : "Échanger"}
                     onClick={() => swap(r)}
                     onLongPress={() => move(r)}
                     disabled={!online}><ArrowLeftRight size={17} /></IconBtn>
-                  <IconBtn title="Places et paiements — encaisser" tone="pay"
+                  {/* Change the order (2026-11-30): move this driver to a number; others shift by one. */}
+                  <IconBtn title="Déplacer à un autre numéro" label="Déplacer" onClick={() => move(r)} disabled={!online}><ArrowUpDown size={17} /></IconBtn>
+                  <IconBtn title="Places et paiements — encaisser" label="Places / $" tone="pay"
                     onClick={() => setSeatFor(r)} disabled={!online}><CreditCard size={18} /></IconBtn>
                   {canGrant && (
-                    <IconBtn title={r.urgence ? "Annuler l'urgence" : "Urgence — en tête, part avec 3"} active={r.urgence}
+                    <IconBtn title={r.urgence ? "Annuler l'urgence" : "Urgence — en tête, part avec 3"} label={r.urgence ? "Annuler urg." : "Urgence"} active={r.urgence}
                       onClick={() => r.urgence ? cancelUrgence(r) : setUrgFor({ driver_id: r.driver_id, name: r.name, position: r.position })}
                       disabled={!online}><Siren size={17} /></IconBtn>
                   )}
-                  <IconBtn title="Absent — le retirer de la liste" onClick={() => markAbsent(r)} disabled={!online}><UserX size={17} /></IconBtn>
-                  <IconBtn title="Rayer (parti)" danger onClick={() => depart(r)} disabled={!online}><X size={19} /></IconBtn>
+                  <IconBtn title="Absent — le retirer de la liste" label="Absent" onClick={() => markAbsent(r)} disabled={!online}><UserX size={17} /></IconBtn>
+                  <IconBtn title="Rayer (parti)" label="Parti" danger onClick={() => depart(r)} disabled={!online}><X size={19} /></IconBtn>
                 </div>
               </div>
             );
@@ -1287,7 +1290,7 @@ function Center({ children }: { children: React.ReactNode }) {
 // because a tablet row has room for two targets and no more.
 // `tone="pay"` marks the one button on the row that is about money. It is azure — the app's
 // action colour — so the money control is findable at a glance among four grey glyphs.
-function IconBtn({ children, onClick, danger, title, disabled, active, onLongPress, tone }: any) {
+function IconBtn({ children, onClick, danger, title, disabled, active, onLongPress, tone, label }: any) {
   const C = useC();
   const pay = tone === "pay" && !active && !danger;
   const held = useRef(false);
@@ -1298,7 +1301,8 @@ function IconBtn({ children, onClick, danger, title, disabled, active, onLongPre
     timer.current = setTimeout(() => { held.current = true; onLongPress(); }, 550);
   };
   const end = () => { if (timer.current) clearTimeout(timer.current); };
-  return <span title={title}
+  // A written label under the icon (2026-11-30): tablets never show hover tooltips.
+  const btn = <span title={title}
     onPointerDown={start} onPointerUp={end} onPointerLeave={end}
     onClick={disabled ? undefined : () => { if (held.current) { held.current = false; return; } onClick?.(); }}
     style={{
@@ -1310,6 +1314,13 @@ function IconBtn({ children, onClick, danger, title, disabled, active, onLongPre
       cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? .45 : 1,
       touchAction: "manipulation", userSelect: "none",
     }}>{children}</span>;
+  if (!label) return btn;
+  return (
+    <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 3, width: 52 }}>
+      {btn}
+      <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.15, textAlign: "center", color: danger ? C.red : C.ink2, opacity: disabled ? .45 : 1 }}>{label}</span>
+    </span>
+  );
 }
 
 // Backend errors are machine codes; never show them raw on a tablet.
