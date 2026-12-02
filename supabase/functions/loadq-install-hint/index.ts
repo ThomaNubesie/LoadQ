@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
       await bump(linkName(src), plat(b.platform), true, seen === 0, false);
       if (seen >= 20) return json({ ok: true });   // quietly cap repeats
       await rest("loadq_install_hint", { method: "POST", headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ key_hash: h, platform: plat(b.platform), intent: "passenger" }) });
+        body: JSON.stringify({ key_hash: h, platform: plat(b.platform), intent: "passenger", ref }) });
       return json({ ok: true });
     }
 
@@ -74,10 +74,13 @@ Deno.serve(async (req) => {
       const since = new Date(Date.now() - 3600_000).toISOString();
       const p = plat(b.platform);
       const q = `loadq_install_hint?key_hash=eq.${h}&claimed_at=is.null&created_at=gte.${since}` +
-                (p ? `&or=(platform.is.null,platform.eq.${p})` : "") + `&order=created_at.desc&limit=1&select=id,intent`;
+                (p ? `&or=(platform.is.null,platform.eq.${p})` : "") + `&order=created_at.desc&limit=1&select=id,intent,ref`;
       const row = (await rest(q)).data?.[0];
       if (!row) return json({ ok: true, intent: null });
       await bump("passenger", p, false, false, true);
+      // Came from a receipt: mark that customer "App installée" (2026-12-02).
+      if (row.ref) await fetch(`${URL_}/rest/v1/rpc/loadq_receipt_installed`, { method: "POST", headers: svc(),
+        body: JSON.stringify({ p_ref: row.ref }) }).catch(() => null);
       await rest(`loadq_install_hint?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ claimed_at: new Date().toISOString() }) });
       return json({ ok: true, intent: row.intent });
     }

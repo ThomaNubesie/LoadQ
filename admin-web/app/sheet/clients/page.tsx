@@ -10,7 +10,7 @@ import { Wordmark } from "@/components/Brand";
 
 type Client = { person: string; name: string | null; phone: string | null; email: string | null; first_trip: string; last_trip: string;
   trips: number; seats: number; paid_seats: number; paid_cents: number; routes: string | null; receipts: number; clicks: number;
-  first_click: string | null; contactable_until: string | null };
+  first_click: string | null; installed_at: string | null; contactable_until: string | null };
 
 const INK = "#15171C", INK2 = "#4A5260", FAINT = "#8A909C", LINE = "#E3E6EB", GREEN = "#1F8A4C", ORANGE = "#FF8A1A";
 const fmtPhone = (p: string | null) => { const d = (p ?? "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : p ?? ""; };
@@ -37,15 +37,16 @@ export default function Clients() {
 
   // Copy as a spreadsheet (tab-separated): paste straight into Numbers / Excel / Google Sheets.
   const copy = async () => {
-    const head = ["Nom", "Téléphone", "Courriel", "Premier voyage", "Dernier voyage", "Voyages", "Payé", "Reçus", "Clics", "Contactable jusqu'au"];
+    const head = ["Nom", "Téléphone", "Courriel", "Premier voyage", "Dernier voyage", "Voyages", "Payé", "Reçus", "Clics", "App installée", "Contactable jusqu'au"];
     const lines = rows.map((c) => [c.name ?? "", fmtPhone(c.phone), c.email ?? "", dte(c.first_trip), dte(c.last_trip), c.trips,
-      money(c.paid_cents), c.receipts, c.clicks, c.contactable_until ?? ""].join("\t"));
+      money(c.paid_cents), c.receipts, c.clicks, c.installed_at ? dte(c.installed_at) : "", c.contactable_until ?? ""].join("\t"));
     const text = [head.join("\t"), ...lines].join("\n");
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* ignore */ }
   };
 
   const clicked = rows.filter((c) => c.clicks > 0).length;
   const withReceipt = rows.filter((c) => c.receipts > 0).length;
+  const installed = rows.filter((c) => c.installed_at).length;
 
   return (
     <div style={{ minHeight: "100vh", background: "#F7F7F5", color: INK }}>
@@ -70,7 +71,7 @@ export default function Clients() {
           </div>
           {state === "ready" && (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-              {[["Clients", rows.length], ["Reçu envoyé", withReceipt], ["Ont cliqué le lien", clicked]].map(([k, v]) => (
+              {[["Clients", rows.length], ["Reçu envoyé", withReceipt], ["Ont cliqué le lien", clicked], ["App installée", installed]].map(([k, v]) => (
                 <div key={k as string} style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: 12, padding: "9px 14px", minWidth: 110 }}>
                   <div style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{v}</div>
                   <div style={{ fontSize: 12, color: INK2, fontWeight: 700 }}>{k}</div>
@@ -96,6 +97,7 @@ export default function Clients() {
                       ? <span style={{ color: GREEN, fontWeight: 800 }}>Lien cliqué ×{c.clicks}</span>
                       : <span style={{ color: FAINT, fontWeight: 700 }}>Reçu envoyé · pas cliqué</span>)
                       : <span style={{ color: FAINT }}>Pas de reçu</span>}
+                    {c.installed_at && <span style={{ marginLeft: 8, color: "#fff", background: GREEN, borderRadius: 6, padding: "1.5px 7px", fontWeight: 800 }}>App installée ✓</span>}
                   </div>
                   <div style={{ color: c.contactable_until ? INK2 : FAINT }}>Contactable : {c.contactable_until ? `jusqu'au ${dte(c.contactable_until)}` : "aucun voyage payé"}</div>
                 </div>
