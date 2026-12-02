@@ -29,12 +29,22 @@ async function rest(path: string, init: RequestInit = {}) {
   return { ok: r.ok, data: t ? JSON.parse(t) : null };
 }
 const plat = (p: unknown) => (p === "ios" || p === "android") ? p : null;
+// Daily totals only (2026-12-01): loadq_link_daily, no address, no hash. Never blocks the page.
+const linkName = (src: unknown) => {
+  const s = typeof src === "string" ? src.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20) : "";
+  return s ? `passenger:${s}` : "passenger";
+};
+const bump = (link: string, platform: string | null, visit: boolean, unique: boolean, open: boolean) =>
+  fetch(`${URL_}/rest/v1/rpc/loadq_link_bump`, { method: "POST", headers: svc(),
+    body: JSON.stringify({ p_link: link, p_platform: platform ?? "web", p_visit: visit, p_unique: unique, p_open: open }) }).catch(() => null);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ ok: false }, 405);
   try {
     const b = await req.json().catch(() => ({}));
+    // A computer opening the link: count it, nothing else (no store, no app to hand over to).
+    if (b.action === "visit") { await bump(linkName(b.src), "web", true, true, false); return json({ ok: true }); }
     const key = clientKey(req);
     if (!key) return json({ ok: true, intent: null });
     const h = await hash(key);
@@ -44,7 +54,9 @@ Deno.serve(async (req) => {
     if (b.action === "mark") {
       if (b.intent !== "passenger") return json({ ok: false, error: "bad_intent" }, 400);
       const recent = await rest(`loadq_install_hint?key_hash=eq.${h}&created_at=gte.${new Date(Date.now() - 3600_000).toISOString()}&select=id`);
-      if ((recent.data ?? []).length >= 20) return json({ ok: true });   // quietly cap repeats
+      const seen = (recent.data ?? []).length;
+      await bump(linkName(b.src), plat(b.platform), true, seen === 0, false);
+      if (seen >= 20) return json({ ok: true });   // quietly cap repeats
       await rest("loadq_install_hint", { method: "POST", headers: { Prefer: "return=minimal" },
         body: JSON.stringify({ key_hash: h, platform: plat(b.platform), intent: "passenger" }) });
       return json({ ok: true });
@@ -57,6 +69,7 @@ Deno.serve(async (req) => {
                 (p ? `&or=(platform.is.null,platform.eq.${p})` : "") + `&order=created_at.desc&limit=1&select=id,intent`;
       const row = (await rest(q)).data?.[0];
       if (!row) return json({ ok: true, intent: null });
+      await bump("passenger", p, false, false, true);
       await rest(`loadq_install_hint?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ claimed_at: new Date().toISOString() }) });
       return json({ ok: true, intent: row.intent });
     }

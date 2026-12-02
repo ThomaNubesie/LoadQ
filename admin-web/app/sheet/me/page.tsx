@@ -62,6 +62,9 @@ export default function MePage() {
   const [sel, setSel] = useState<string | null>(null);
   const [myId, setMyId] = useState<string | null>(null);
   const [sms, setSms] = useState<{ by_day: { day: string; kind: string; sent: number; failed: number }[]; recent: any[] } | null>(null);
+  // App-link counter (2026-12-01): loadq.ca/get/passager, daily totals only. Lead only.
+  const [links, setLinks] = useState<{ since: string | null; days: { day: string; visits: number; unique_visits: number; app_opens: number;
+    ios: number | null; android: number | null; web: number | null }[] } | null>(null);
   const [cash, setCash] = useState<{ today_cents: number; today_count: number; days: { day: string; cents: number; count: number }[] } | null>(null);
 
   const load = async (who: string | null) => {
@@ -76,6 +79,10 @@ export default function MePage() {
     if (data.can_see_all && !sms) {
       const st = await supabase.rpc("loadq_sms_stats", { p_days: 14 });
       if (st.data?.ok) setSms(st.data);
+    }
+    if (data.can_see_all && !links) {
+      const lk = await supabase.rpc("loadq_link_stats", { p_days: 14 });
+      if (lk.data?.ok) setLinks(lk.data);
     }
     if (data.can_see_all && !list) {
       const o = await supabase.rpc("loadq_writers_overview");
@@ -161,6 +168,27 @@ export default function MePage() {
                     {cash.days.slice(0, 10).map((d) => <span key={d.day}>{new Date(d.day + "T12:00:00").toLocaleDateString("fr-CA", { day: "numeric", month: "short" })} : <b>{(d.cents / 100).toFixed(2).replace(".", ",")} $</b></span>)}
                   </div>
                 )}
+              </div>
+            )}
+
+            {canAll && links && viewingSelf && (
+              <div style={{ marginTop: 14, background: "#fff", border: `1px solid ${LINE}`, borderRadius: 14, padding: "14px 18px" }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: FAINT, letterSpacing: .5, marginBottom: 4 }}>LIEN DE L&apos;APP (REÇUS ET TEXTOS) · 14 JOURS</div>
+                <div style={{ fontSize: 12.5, color: INK2, marginBottom: 8 }}>loadq.ca/get/passager — visiteurs uniques par jour, et combien ont ouvert l&apos;app après l&apos;avoir installée.
+                  {links.since ? ` Compté depuis le ${new Date(links.since + "T12:00:00").toLocaleDateString("fr-CA", { day: "numeric", month: "long" })}.` : ""}</div>
+                {!links.days.length ? <div style={{ fontSize: 14, color: INK2 }}>Aucun clic compté pour l&apos;instant.</div> : (
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ borderCollapse: "collapse", fontSize: 13.5, width: "100%" }}>
+                      <thead><tr>{["Jour", "Visiteurs", "iPhone", "Android", "Ordinateur", "App ouverte"].map((h) => (
+                        <th key={h} style={{ textAlign: h === "Jour" ? "left" : "right", padding: "5px 8px", borderBottom: `1px solid ${LINE}`, fontSize: 12 }}>{h}</th>))}</tr></thead>
+                      <tbody>{links.days.map((d) => (
+                        <tr key={d.day}>
+                          <td style={{ padding: "5px 8px" }}>{new Date(d.day + "T12:00:00").toLocaleDateString("fr-CA", { weekday: "short", day: "numeric", month: "short" })}</td>
+                          {[d.unique_visits, d.ios ?? 0, d.android ?? 0, d.web ?? 0, d.app_opens].map((n, i) => (
+                            <td key={i} style={{ padding: "5px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: i === 0 ? 800 : 500 }}>{n || "—"}</td>))}
+                        </tr>))}</tbody>
+                    </table>
+                  </div>)}
               </div>
             )}
 

@@ -71,12 +71,18 @@
         try {
           fetch("https://kzjptcpjpwlxfofzhyku.functions.supabase.co/loadq-install-hint", {
             method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "mark", intent: "passenger", platform: /Android/i.test(ua) ? "android" : "ios" })
+            body: JSON.stringify({ action: "mark", intent: "passenger", platform: /Android/i.test(ua) ? "android" : "ios",
+                                   src: new URLSearchParams(location.search).get("src") || "" })
           }).then(leave, leave);
         } catch (e) { /* never block the store */ }
         setTimeout(leave, 1200);
       } else {
-        // computer: show both stores, no automatic redirect
+        // computer: show both stores, no automatic redirect (counted as a visit, daily total only)
+        try {
+          fetch("https://kzjptcpjpwlxfofzhyku.functions.supabase.co/loadq-install-hint", {
+            method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "visit", src: new URLSearchParams(location.search).get("src") || "" }) });
+        } catch (e) { /* counting never blocks the page */ }
         go.style.display = "none"; have.style.display = "none";
         msg.innerHTML = "Ouvrez ce lien sur votre téléphone, ou choisissez votre boutique :<br /><span class='en'>Open this link on your phone, or pick your store:</span>";
       }
