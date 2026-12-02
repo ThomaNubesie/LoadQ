@@ -30,6 +30,11 @@ async function rest(path: string, init: RequestInit = {}) {
 }
 const plat = (p: unknown) => (p === "ios" || p === "android") ? p : null;
 // Daily totals only (2026-12-01): loadq_link_daily, no address, no hash. Never blocks the page.
+// Receipt link ?r=<reference> (2026-12-01): counted as source "recu" (or "recu_email") and stamped
+// on that customer's seats. Only a well-formed reference is accepted.
+const receiptRef = (r: unknown) => typeof r === "string" && /^LQ-[A-Z0-9]{3,16}$/i.test(r) ? r.toUpperCase() : null;
+const receiptClick = (ref: string) => fetch(`${URL_}/rest/v1/rpc/loadq_receipt_click`, { method: "POST", headers: svc(),
+  body: JSON.stringify({ p_ref: ref }) }).catch(() => null);
 const linkName = (src: unknown) => {
   const s = typeof src === "string" ? src.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20) : "";
   return s ? `passenger:${s}` : "passenger";
@@ -44,7 +49,10 @@ Deno.serve(async (req) => {
   try {
     const b = await req.json().catch(() => ({}));
     // A computer opening the link: count it, nothing else (no store, no app to hand over to).
-    if (b.action === "visit") { await bump(linkName(b.src), "web", true, true, false); return json({ ok: true }); }
+    const ref = receiptRef(b.r);
+    const src = ref ? (b.via === "email" ? "recu_email" : "recu") : b.src;
+    if (ref && (b.action === "visit" || b.action === "mark")) await receiptClick(ref);
+    if (b.action === "visit") { await bump(linkName(src), "web", true, true, false); return json({ ok: true }); }
     const key = clientKey(req);
     if (!key) return json({ ok: true, intent: null });
     const h = await hash(key);
@@ -55,7 +63,7 @@ Deno.serve(async (req) => {
       if (b.intent !== "passenger") return json({ ok: false, error: "bad_intent" }, 400);
       const recent = await rest(`loadq_install_hint?key_hash=eq.${h}&created_at=gte.${new Date(Date.now() - 3600_000).toISOString()}&select=id`);
       const seen = (recent.data ?? []).length;
-      await bump(linkName(b.src), plat(b.platform), true, seen === 0, false);
+      await bump(linkName(src), plat(b.platform), true, seen === 0, false);
       if (seen >= 20) return json({ ok: true });   // quietly cap repeats
       await rest("loadq_install_hint", { method: "POST", headers: { Prefer: "return=minimal" },
         body: JSON.stringify({ key_hash: h, platform: plat(b.platform), intent: "passenger" }) });

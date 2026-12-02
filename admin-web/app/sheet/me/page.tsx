@@ -111,7 +111,8 @@ export default function MePage() {
       <div style={{ background: INK, color: "#fff", padding: "13px 18px", display: "flex", alignItems: "center", gap: 13, position: "sticky", top: 0, zIndex: 5 }}>
         <Wordmark on={INK} size={21} />
         <span style={{ fontWeight: 800 }}>{viewingSelf ? "Mon profil" : "Profil d'écrivain"}</span>
-        {canAll && <Link href="/sheet/voyages" style={{ marginLeft: "auto", textDecoration: "none", color: "#fff", fontSize: 13.5, fontWeight: 800, padding: "7px 12px", borderRadius: 9, background: "#8A5A14" }}>Voyages</Link>}
+        {canAll && <Link href="/sheet/clients" style={{ marginLeft: "auto", textDecoration: "none", color: "#fff", fontSize: 13.5, fontWeight: 800, padding: "7px 12px", borderRadius: 9, background: "#FF8A1A" }}>Clients</Link>}
+        {canAll && <Link href="/sheet/voyages" style={{ textDecoration: "none", color: "#fff", fontSize: 13.5, fontWeight: 800, padding: "7px 12px", borderRadius: 9, background: "#8A5A14" }}>Voyages</Link>}
         <Link href="/sheet" style={{ marginLeft: canAll ? 0 : "auto", textDecoration: "none", color: "#C9CED6", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>← Feuille</Link>
       </div>
 
