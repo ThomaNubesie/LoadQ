@@ -12,6 +12,7 @@ import {
 import { useZones } from "../../hooks/useZones";
 import { ArrowLeft, MapPin, Lock, ArrowRight } from "lucide-react-native";
 import Wordmark from "../../components/Wordmark";
+import ProbationCard from "../../components/ProbationCard";
 
 // Fires once per app session: on open we take the driver straight to the zone
 // they're standing in, but after that (e.g. tapping "change zone" from the
@@ -134,6 +135,9 @@ export default function ZoneSelectScreen() {
       </ScrollView>
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner}>
+        {/* Probation countdown — self-hides once the driver can raffle */}
+        <ProbationCard />
+
         <View style={[s.watchingBanner, { flexDirection:"row", alignItems:"center", gap:6 }]}>
           <Lock size={12} color={Colors.yellow} strokeWidth={2} />
           <Text style={[s.watchingText, { flex:1 }]}>

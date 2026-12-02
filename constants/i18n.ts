@@ -918,6 +918,12 @@ export const STRINGS = {
     bgLocNotNow:         "Not now",
     // Morning raffle
     raffleTitle:              "Morning Raffle",
+    // 1-month signup probation before a driver can raffle (home-screen countdown)
+    probDays:                 "days",
+    probDay:                  "day",
+    probUnlock:               "You'll be able to draw a number",
+    probDayOf:                "Day {n} of {total}",
+    probOpens:                "Opens {date}",
     raffleYourNumberShort:    "Your raffle number: {n}",
     raffleOpenTap:            "Raffle open — tap to get your number",
     raffleTest:               "Test the morning raffle",
@@ -1929,6 +1935,12 @@ export const STRINGS = {
     bgLocNotNow:         "Plus tard",
     // Tirage du matin
     raffleTitle:              "Tirage du matin",
+    // Période d'essai d'un mois avant de pouvoir tirer (compte à rebours, écran d'accueil)
+    probDays:                 "jours",
+    probDay:                  "jour",
+    probUnlock:               "Vous pourrez tirer un numéro",
+    probDayOf:                "Jour {n} sur {total}",
+    probOpens:                "Ouvre le {date}",
     raffleYourNumberShort:    "Votre numéro de tirage : {n}",
     raffleOpenTap:            "Tirage ouvert — touchez pour obtenir votre numéro",
     raffleTest:               "Tester le tirage du matin",
