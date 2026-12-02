@@ -22,10 +22,15 @@ export type Seat = {
   id: string; seat_no: number; name: string | null; phone: string | null;
   channel: "app" | "point"; method: "card" | "interac" | "cash" | null;
   status: "awaiting" | "paid"; fare_cents: number; reference: string; paid_at: string | null;
+  // 2026-12-01: a package takes a seat at the seat price; name/phone = the sender.
+  kind?: "passenger" | "parcel"; email?: string | null; recipient_name?: string | null; recipient_phone?: string | null;
 };
 export type CarSeats = { entry_id: string; capacity: number; fare_cents: number; seats: Seat[] };
 type Pal = { ink: string; ink2: string; faint: string; line: string; rule: string;
   ruleSoft: string; sheet: string; strip: string; green: string; red: string; amber: string };
+
+// Package colour (parcel-slip brown), same in both sheet themes.
+const PARCEL = "#8A5A14";
 
 export const money = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " $";
 
@@ -83,12 +88,18 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const [name, setName] = useState(""); const [phone, setPhone] = useState("");
   // How many seats this customer takes (2026-11-29): one name + phone, N seats, one reference.
   const [count, setCount] = useState(1);
+  // Passager / Colis switch (option A, 2026-12-01) + the passenger's email + the package's recipient.
+  const [kind, setKind] = useState<"passenger" | "parcel">("passenger");
+  const [email, setEmail] = useState("");
+  const [rName, setRName] = useState(""); const [rPhone, setRPhone] = useState("");
+  const resetForm = () => { setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
   const [copied, setCopied] = useState(false);
   // A seat awaiting the passenger's yes/no, with what they are being shown.
-  const [pending, setPending] = useState<{ seat_no: number; name: string; phone: string; count: number; disclosure: any } | null>(null);
+  const [pending, setPending] = useState<{ seat_no: number; name: string; phone: string; count: number; disclosure: any;
+    kind: "passenger" | "parcel"; email: string; rName: string; rPhone: string } | null>(null);
 
   const load = async () => {
     const { data } = await supabase.rpc("loadq_seats_for_entry", { p_entry: entryId });
@@ -110,16 +121,21 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   // the surcharge BEFORE the trip is agreed, and requires a record of their acceptance or
   // refusal. So selling a seat is two steps now: disclose, then record the answer.
   const openSeat = async (n: number) => {
-    if (!name.trim()) return say("Le nom du passager, au moins un prénom.", true);
+    if (kind === "parcel") {
+      if (!name.trim()) return say("Le nom de l'expéditeur.", true);
+      if (!rName.trim()) return say("Le nom du destinataire.", true);
+    } else if (!name.trim()) return say("Le nom du passager, au moins un prénom.", true);
+    if (kind === "passenger" && email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Courriel invalide.", true);
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
     if (!disc?.ok) return say(errText(disc?.error), true);
-    setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc });
+    setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
+      kind, email: kind === "passenger" ? email.trim() : "", rName: rName.trim(), rPhone: rPhone.trim() });
   };
 
   // The passenger said yes: create the seat, then stamp the acceptance with what was on screen.
   const confirmSeat = async (accepted: boolean) => {
     const p = pending; if (!p) return;
-    if (!accepted) { setPending(null); setAdding(null); setName(""); setPhone(""); setCount(1);
+    if (!accepted) { setPending(null); resetForm();
       return say("Refusé — aucune place créée."); }
     // All the customer's seats at once (all or none); they share one payment reference.
     const d = await run(() => supabase.rpc("loadq_seat_open_many", {
@@ -127,10 +143,16 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     }).then((r) => r.data));
     if (!d?.ok) { setPending(null); return say(errText(d?.error), true); }
     const ids: string[] = d.ids ?? [];
+    if (p.kind === "parcel" || p.email) {
+      const { data: det } = await supabase.rpc("loadq_seat_set_details", { p_ids: ids, p_email: p.email || null, p_kind: p.kind,
+        p_recipient_name: p.kind === "parcel" ? p.rName : null, p_recipient_phone: p.kind === "parcel" ? (p.rPhone || null) : null });
+      if (!det?.ok) say("Place créée, mais les détails du colis / courriel n'ont pas été enregistrés.", true);
+      await load();
+    }
     for (const id of ids) {
       await supabase.rpc("loadq_seat_record_decision", { p_seat: id, p_accepted: true, p_disclosed: p.disclosure });
     }
-    setPending(null); setAdding(null); setName(""); setPhone(""); setCount(1);
+    setPending(null); resetForm();
     if (ids.length > 1) say(`${ids.length} places créées (n° ${(d.seat_nos ?? []).join(", ")}) — référence ${d.reference}.`);
     // Approved 2026-11-29: the passenger gets the Interac card (amount + reference) by text as
     // soon as they accept, if a number was given — one card for the whole group.
@@ -261,10 +283,31 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
             if (adding === n) return (
               <div key={n} style={{ padding: "11px 18px", borderBottom: `1px solid ${C.ruleSoft}`, background: C.strip }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: C.ink2, marginBottom: 7 }}>PLACE {n}</div>
-                <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du passager"
-                  style={inp(C)} />
-                <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone (facultatif)"
-                  inputMode="tel" style={{ ...inp(C), marginTop: 7 }} />
+                <div style={{ display: "flex", background: C.sheet, border: `1px solid ${C.line}`, borderRadius: 10, padding: 3, gap: 3, marginBottom: 8 }}>
+                  {(["passenger", "parcel"] as const).map((k) => (
+                    <span key={k} onClick={() => setKind(k)} style={{ flex: 1, textAlign: "center", padding: "8px 0", borderRadius: 8, fontWeight: 800, fontSize: 13.5, cursor: "pointer",
+                      background: kind === k ? (k === "parcel" ? PARCEL : C.ink) : "transparent", color: kind === k ? "#fff" : C.ink2 }}>
+                      {k === "parcel" ? "Colis" : "Passager"}</span>
+                  ))}
+                </div>
+                {kind === "passenger" ? (<>
+                  <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du passager" style={inp(C)} />
+                  <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone (facultatif)"
+                    inputMode="tel" style={{ ...inp(C), marginTop: 7 }} />
+                  <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Courriel (facultatif)"
+                    inputMode="email" type="email" autoCapitalize="none" style={{ ...inp(C), marginTop: 7 }} />
+                </>) : (<>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "2px 0 5px" }}>EXPÉDITEUR · SENDER</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
+                    <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom" style={inp(C)} />
+                    <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone" inputMode="tel" style={inp(C)} />
+                  </div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "9px 0 5px" }}>DESTINATAIRE · RECIPIENT</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
+                    <input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Nom" style={inp(C)} />
+                    <input value={rPhone} onChange={(e) => setRPhone(e.target.value)} placeholder="Téléphone" inputMode="tel" style={inp(C)} />
+                  </div>
+                </>)}
                 {(() => {
                   const free = (car?.capacity ?? 0) - (car?.seats.length ?? 0);   // the panel only lists live seats
                   const step = (dlt: number) => setCount((c) => Math.max(1, Math.min(free, c + dlt)));
@@ -272,7 +315,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     fontSize: 22, fontWeight: 800, cursor: "pointer" } as const;
                   return (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 9 }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: 1 }}>Nombre de places · Seats</span>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: 1 }}>{kind === "parcel" ? "Places pour ce colis" : "Nombre de places · Seats"}</span>
                       <button onClick={() => step(-1)} style={b} disabled={count <= 1}>−</button>
                       <span style={{ minWidth: 28, textAlign: "center", fontSize: 19, fontWeight: 800 }}>{count}</span>
                       <button onClick={() => step(1)} style={b} disabled={count >= free}>+</button>
@@ -281,8 +324,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                   );
                 })()}
                 <div style={{ display: "flex", gap: 8, marginTop: 9 }}>
-                  <button disabled={busy} onClick={() => openSeat(n)} style={btn(C, "dark")}>Ajouter</button>
-                  <button onClick={() => { setAdding(null); setName(""); setPhone(""); setCount(1); }} style={btn(C, "ghost")}>Annuler</button>
+                  <button disabled={busy} onClick={() => openSeat(n)} style={kind === "parcel" ? { ...btn(C, "dark"), background: PARCEL, borderColor: PARCEL } : btn(C, "dark")}>{kind === "parcel" ? "Ajouter le colis" : "Ajouter"}</button>
+                  <button onClick={resetForm} style={btn(C, "ghost")}>Annuler</button>
                 </div>
               </div>
             );
@@ -302,8 +345,11 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {s.name ?? `Place ${n}`}
+                    {s.kind === "parcel" && <span style={{ fontSize: 10, fontWeight: 800, color: "#fff", background: PARCEL, borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>COLIS</span>}
                     {s.channel === "app" && <span style={{ fontSize: 10, fontWeight: 800, color: C.ink2, background: C.strip, border: `1px solid ${C.line}`, borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>APP</span>}
                   </div>
+                  {s.kind === "parcel" && s.recipient_name && (
+                    <div style={{ fontSize: 12.5, color: PARCEL, fontWeight: 700, marginTop: 1 }}>→ {s.recipient_name}{s.recipient_phone ? ` · ${s.recipient_phone}` : ""}</div>)}
                   <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>
                     {s.status === "paid"
                       ? <>Payé {s.method === "card" ? "par carte" : s.method === "cash" ? "comptant" : "par Interac"} · <code>{s.reference}</code></>

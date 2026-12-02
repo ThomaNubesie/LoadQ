@@ -222,6 +222,9 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
             </div>
             {ottMsg && <div style={{ marginTop: 7, fontSize: 13.5, fontWeight: 700, color: ottMsg.bad ? "#C62828" : "#1F8A4C" }}>{ottMsg.t}</div>}
 
+            {full && (
+              <a href={`/sheet/voyages?driver=${driverId}`} style={{ ...pill("#8A5A14"), marginTop: 14, textDecoration: "none" }}>
+                Voyages de ce chauffeur — passagers et colis</a>)}
             <div style={{ ...lab, marginTop: 18, fontSize: 12.5, color: "#15171C" }}>VÉHICULE</div>
             {vehs.length >= 1 && (
               <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 4 }}>
