@@ -21,7 +21,7 @@ import { BRAND_AZURE as AZURE } from "./Brand";
 
 export type Seat = {
   id: string; seat_no: number; name: string | null; phone: string | null;
-  channel: "app" | "point"; method: "card" | "interac" | "cash" | null;
+  channel: "app" | "point"; method: "card" | "interac" | "cash" | "credit" | null;
   status: "awaiting" | "paid"; fare_cents: number; reference: string; paid_at: string | null;
   // 2026-12-01: a package takes a seat at the seat price; name/phone = the sender.
   kind?: "passenger" | "parcel"; email?: string | null; recipient_name?: string | null; recipient_phone?: string | null;
@@ -159,6 +159,10 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (ids.length > 1) say(`${ids.length} places créées (n° ${(d.seat_nos ?? []).join(", ")}) — référence ${d.reference}.`);
     // Approved 2026-11-29: the passenger gets the Interac card (amount + reference) by text as
     // soon as they accept, if a number was given — one card for the whole group.
+    // A credit on that number may already have paid the seat (2026-12-03): then no Interac card.
+    const { data: chk } = await supabase.rpc("loadq_seats_for_entry", { p_entry: entryId });
+    const paidByCredit = (chk?.seats ?? []).some((x: any) => ids.includes(x.id) && x.method === "credit");
+    if (paidByCredit) { say("Payé avec le crédit du client — aucun paiement à encaisser."); return; }
     if (p.phone && ids[0]) await sendInterac(ids[0], p.phone);
   };
 
@@ -259,7 +263,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   return (
     <Overlay onClose={onClose}>
       {custFor && <CustomerCard seatId={custFor} C={C} onClose={() => setCustFor(null)}
-        onMoved={async (m) => { setCustFor(null); await load(); onChanged(); say(m); }} />}
+        onMoved={async (m) => { if (m) setCustFor(null); await load(); onChanged(); if (m) say(m); }} />}
       <div style={{ background: C.sheet, color: C.ink, borderRadius: 16, width: "min(560px, 94vw)", maxHeight: "92vh", overflowY: "auto" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "15px 18px", borderBottom: `1px solid ${C.line}` }}>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -358,7 +362,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     <div style={{ fontSize: 12.5, color: PARCEL, fontWeight: 700, marginTop: 1 }}>→ {s.recipient_name}{s.recipient_phone ? ` · ${s.recipient_phone}` : ""}</div>)}
                   <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>
                     {s.status === "paid"
-                      ? <>Payé {s.method === "card" ? "par carte" : s.method === "cash" ? "comptant" : "par Interac"} · <code>{s.reference}</code></>
+                      ? <>Payé {s.method === "card" ? "par carte" : s.method === "cash" ? "comptant" : s.method === "credit" ? "par crédit" : "par Interac"} · <code>{s.reference}</code></>
                       : <>À encaisser · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>}
                   </div>
                 </div>
