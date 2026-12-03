@@ -1,4 +1,5 @@
 "use client";
+import { CustomerCard } from "@/components/CustomerCard";
 import { Wordmark } from "@/components/Brand";
 // LoadQ — seats and money, on the sheet.
 //
@@ -92,6 +93,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const [kind, setKind] = useState<"passenger" | "parcel">("passenger");
   const [email, setEmail] = useState("");
   const [rName, setRName] = useState(""); const [rPhone, setRPhone] = useState("");
+  // Customer card + move to another driver (2026-12-03).
+  const [custFor, setCustFor] = useState<string | null>(null);
   const resetForm = () => { setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
@@ -255,6 +258,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
 
   return (
     <Overlay onClose={onClose}>
+      {custFor && <CustomerCard seatId={custFor} C={C} onClose={() => setCustFor(null)}
+        onMoved={async (m) => { setCustFor(null); await load(); onChanged(); say(m); }} />}
       <div style={{ background: C.sheet, color: C.ink, borderRadius: 16, width: "min(560px, 94vw)", maxHeight: "92vh", overflowY: "auto" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "15px 18px", borderBottom: `1px solid ${C.line}` }}>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -344,7 +349,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 <Dot C={C} kind={s.status === "paid" ? "paid" : "owing"}>{n}</Dot>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {s.name ?? `Place ${n}`}
+                    <span onClick={() => setCustFor(s.id)} title="Voir le client"
+                      style={{ cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3 }}>{s.name ?? `Place ${n}`}</span>
                     {s.kind === "parcel" && <span style={{ fontSize: 10, fontWeight: 800, color: "#fff", background: PARCEL, borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>COLIS</span>}
                     {s.channel === "app" && <span style={{ fontSize: 10, fontWeight: 800, color: C.ink2, background: C.strip, border: `1px solid ${C.line}`, borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>APP</span>}
                   </div>
