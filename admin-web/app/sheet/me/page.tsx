@@ -65,6 +65,9 @@ export default function MePage() {
   // App-link counter (2026-12-01): loadq.ca/get/passager, daily totals only. Lead only.
   const [links, setLinks] = useState<{ since: string | null; days: { day: string; visits: number; unique_visits: number; app_opens: number;
     ios: number | null; android: number | null; web: number | null }[] } | null>(null);
+  // Receipt funnel (2026-12-03): sent -> MMS -> landings (link taps) -> app installed. Lead only.
+  const [funnel, setFunnel] = useState<{ days: { day: string; sent: number; mms: number; adjust: number; landings: number; installs: number }[];
+    customers_landed: number; customers_installed: number } | null>(null);
   const [cash, setCash] = useState<{ today_cents: number; today_count: number; days: { day: string; cents: number; count: number }[] } | null>(null);
 
   const load = async (who: string | null) => {
@@ -79,6 +82,10 @@ export default function MePage() {
     if (data.can_see_all && !sms) {
       const st = await supabase.rpc("loadq_sms_stats", { p_days: 14 });
       if (st.data?.ok) setSms(st.data);
+    }
+    if (data.can_see_all && !funnel) {
+      const fu = await supabase.rpc("loadq_receipt_funnel", { p_days: 14 });
+      if (fu.data?.ok) setFunnel(fu.data);
     }
     if (data.can_see_all && !links) {
       const lk = await supabase.rpc("loadq_link_stats", { p_days: 14 });
@@ -171,6 +178,37 @@ export default function MePage() {
                 )}
               </div>
             )}
+
+            {canAll && funnel && viewingSelf && (() => {
+              const t = funnel.days.reduce((a, d) => ({ sent: a.sent + d.sent, mms: a.mms + d.mms, landings: a.landings + d.landings, installs: a.installs + d.installs }),
+                { sent: 0, mms: 0, landings: 0, installs: 0 });
+              const pct = (n: number) => t.sent ? ` (${Math.round(100 * n / t.sent)} %)` : "";
+              return (
+                <div style={{ marginTop: 14, background: "#fff", border: `1px solid ${LINE}`, borderRadius: 14, padding: "14px 18px" }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: FAINT, letterSpacing: .5, marginBottom: 4 }}>REÇUS · DE L&apos;ENVOI À L&apos;APP · 14 JOURS</div>
+                  <div style={{ fontSize: 12.5, color: INK2, marginBottom: 10 }}>Un texto ne dit pas s&apos;il a été ouvert ; on compte donc l&apos;arrivée (le client touche le lien du reçu) puis l&apos;installation de l&apos;app.</div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                    {[["Reçus envoyés", t.sent, ""], ["En MMS (carte)", t.mms, pct(t.mms)], ["Arrivées (lien touché)", t.landings, pct(t.landings)], ["App installée", t.installs, pct(t.installs)]].map(([k, v, p]) => (
+                      <div key={k as string} style={{ flex: "1 1 120px", background: "#F7F7F5", borderRadius: 10, padding: "8px 12px" }}>
+                        <div style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{v as number}<span style={{ fontSize: 13, color: INK2, fontWeight: 600 }}>{p as string}</span></div>
+                        <div style={{ fontSize: 12, color: INK2, fontWeight: 700 }}>{k as string}</div>
+                      </div>))}
+                  </div>
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ borderCollapse: "collapse", fontSize: 13.5, width: "100%" }}>
+                      <thead><tr>{["Jour", "Reçus", "MMS", "Arrivées", "App", "Crédit / remb."].map((h) => (
+                        <th key={h} style={{ textAlign: h === "Jour" ? "left" : "right", padding: "5px 8px", borderBottom: `1px solid ${LINE}`, fontSize: 12 }}>{h}</th>))}</tr></thead>
+                      <tbody>{funnel.days.map((d) => (
+                        <tr key={d.day}>
+                          <td style={{ padding: "5px 8px" }}>{new Date(d.day + "T12:00:00").toLocaleDateString("fr-CA", { weekday: "short", day: "numeric", month: "short" })}</td>
+                          {[d.sent, d.mms, d.landings, d.installs, d.adjust].map((n, i) => (
+                            <td key={i} style={{ padding: "5px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: i === 2 ? 800 : 500 }}>{n || "—"}</td>))}
+                        </tr>))}</tbody>
+                    </table>
+                  </div>
+                  <div style={{ fontSize: 12, color: FAINT, marginTop: 6 }}>Clients identifiés : {funnel.customers_landed} arrivé(s), {funnel.customers_installed} avec l&apos;app — détail par client dans « Clients ».</div>
+                </div>);
+            })()}
 
             {canAll && links && viewingSelf && (
               <div style={{ marginTop: 14, background: "#fff", border: `1px solid ${LINE}`, borderRadius: 14, padding: "14px 18px" }}>
