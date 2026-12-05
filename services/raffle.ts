@@ -87,7 +87,7 @@ export type RaffleStatus = {
 export type RaffleEnterResult =
   | { ok: true; registered?: boolean; test?: boolean; checked_in?: boolean; entry_id?: string; provisional_position: number | null;
       assigned_number?: number; entrant_count?: number; note: string }
-  | { ok?: false; error: string; distance_m?: number };
+  | { ok?: false; error: string; distance_m?: number; assigned_number?: number };
 
 export type RaffleOrderRow = { pos: number; driver_id: string; name: string; seats: number };
 export type RaffleResult = {
@@ -125,7 +125,10 @@ export type RaffleActionResult = { ok?: boolean; error?: string; expected_len?: 
 
 export const RaffleAPI = {
   async status(zone: string = RAFFLE_ZONE): Promise<RaffleStatus> {
-    const { data, error } = await supabase.rpc("loadq_raffle_status", { p_zone: zone });
+    // 2026-12-05: never wait forever on a weak signal at the lot.
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
+    const { data, error } = await supabase.rpc("loadq_raffle_status", { p_zone: zone }).abortSignal(ctl.signal);
+    clearTimeout(tm);
     if (error) return { zone, round_id: null, status: "none", window_open: false, draw_at: null,
       seed_commit: null, entrant_count: 0, eligible: false, already_raffled: false,
       my_number: null, can_raffle: false, error: error.message };
@@ -134,11 +137,22 @@ export const RaffleAPI = {
 
   async enter(args: { zone?: string; lat: number | null; lng: number | null; accuracy: number | null;
                       code: string; deviceId: string }): Promise<RaffleEnterResult> {
-    const { data, error } = await supabase.rpc("loadq_raffle_enter", {
-      p_zone: args.zone ?? RAFFLE_ZONE, p_lat: args.lat, p_lng: args.lng,
-      p_accuracy: args.accuracy, p_code: args.code, p_device: args.deviceId });
-    if (error) return { error: error.message };
-    return data as RaffleEnterResult;
+    // 2026-12-05 (drivers saw "it turns and turns"): the server answers in milliseconds, but on a weak
+    // signal at the lot the answer can be lost and the app waited forever. 12 s limit, then one automatic
+    // retry. Retrying is safe: if the first try got through, the server answers already_raffled + the number.
+    const once = async (): Promise<RaffleEnterResult> => {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
+      try {
+        const { data, error } = await supabase.rpc("loadq_raffle_enter", {
+          p_zone: args.zone ?? RAFFLE_ZONE, p_lat: args.lat, p_lng: args.lng,
+          p_accuracy: args.accuracy, p_code: args.code, p_device: args.deviceId }).abortSignal(ctl.signal);
+        if (error) return { error: ctl.signal.aborted ? "timeout" : error.message };
+        return data as RaffleEnterResult;
+      } catch { return { error: "timeout" }; } finally { clearTimeout(tm); }
+    };
+    const first = await once();
+    if ("error" in first && (first.error === "timeout" || /fetch|network/i.test(first.error))) return await once();
+    return first;
   },
 
   async result(roundId: string): Promise<RaffleResult> {
