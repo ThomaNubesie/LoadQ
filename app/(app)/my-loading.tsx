@@ -23,6 +23,7 @@ import { useZones } from "../../hooks/useZones";
 import { getPricePerSeat, getDestinationsFrom, getRegionName } from "../../constants/pricing";
 import { useDestinations } from "../../hooks/useDestinations";
 import { PassengerBoardAPI, CarPassenger } from "../../services/passengerBoard";
+import { CarSeatsList } from "../../components/CarSeatsList";
 import { PickupAPI, type FeederRun } from "../../services/pickup";
 import { ScheduledAPI, type ScheduledMine } from "../../services/scheduled";
 import { ArrowLeft, MessageSquare, CarFront, CircleUserRound, MapPin, Clock, Timer, X, Lock, Hand, BellRing, Calendar, AlertTriangle, Hourglass, Bus } from "lucide-react-native";
@@ -697,6 +698,9 @@ export default function MyLoadingScreen() {
                 })}
               </View>
             )}
+
+            {/* Seats sold on the tablet, with "Interac reçu" for the driver (2026-12-05). */}
+            {entry && <CarSeatsList entryId={entry.id} />}
 
             {/* Kolis parcel offers for the trip — same bilingual card as the
                 Queue screen; self-hides when there are no offers. Lets a loading
