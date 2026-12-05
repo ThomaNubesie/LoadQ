@@ -25,6 +25,7 @@ export type Seat = {
   status: "awaiting" | "paid"; fare_cents: number; reference: string; paid_at: string | null;
   // 2026-12-01: a package takes a seat at the seat price; name/phone = the sender.
   kind?: "passenger" | "parcel"; email?: string | null; recipient_name?: string | null; recipient_phone?: string | null;
+  pay_intent?: "interac" | "cash" | null; to_driver?: boolean;
 };
 export type CarSeats = { entry_id: string; capacity: number; fare_cents: number; seats: Seat[] };
 type Pal = { ink: string; ink2: string; faint: string; line: string; rule: string;
@@ -93,16 +94,18 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const [kind, setKind] = useState<"passenger" | "parcel">("passenger");
   const [email, setEmail] = useState("");
   const [rName, setRName] = useState(""); const [rPhone, setRPhone] = useState("");
+  // How the customer pays, chosen at registration (2026-12-05): only Interac sends the instructions.
+  const [payIntent, setPayIntent] = useState<"interac" | "cash" | null>(null);
   // Customer card + move to another driver (2026-12-03).
   const [custFor, setCustFor] = useState<string | null>(null);
-  const resetForm = () => { setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); };
+  const resetForm = () => { setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setPayIntent(null); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
   const [copied, setCopied] = useState(false);
   // A seat awaiting the passenger's yes/no, with what they are being shown.
   const [pending, setPending] = useState<{ seat_no: number; name: string; phone: string; count: number; disclosure: any;
-    kind: "passenger" | "parcel"; email: string; rName: string; rPhone: string } | null>(null);
+    kind: "passenger" | "parcel"; email: string; rName: string; rPhone: string; intent: "interac" | "cash" } | null>(null);
 
   const load = async () => {
     const { data } = await supabase.rpc("loadq_seats_for_entry", { p_entry: entryId });
@@ -128,11 +131,12 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
       if (!name.trim()) return say("Le nom de l'expéditeur.", true);
       if (!rName.trim()) return say("Le nom du destinataire.", true);
     } else if (!name.trim()) return say("Le nom du passager, au moins un prénom.", true);
+    if (!payIntent) return say("Choisissez le paiement : Interac ou Comptant.", true);
     if (kind === "passenger" && email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Courriel invalide.", true);
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
     if (!disc?.ok) return say(errText(disc?.error), true);
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
-      kind, email: kind === "passenger" ? email.trim() : "", rName: rName.trim(), rPhone: rPhone.trim() });
+      kind, email: kind === "passenger" ? email.trim() : "", rName: rName.trim(), rPhone: rPhone.trim(), intent: payIntent });
   };
 
   // The passenger said yes: create the seat, then stamp the acceptance with what was on screen.
@@ -159,15 +163,21 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (ids.length > 1) say(`${ids.length} places créées (n° ${(d.seat_nos ?? []).join(", ")}) — référence ${d.reference}.`);
     // Approved 2026-11-29: the passenger gets the Interac card (amount + reference) by text as
     // soon as they accept, if a number was given — one card for the whole group.
+    await supabase.rpc("loadq_seat_set_intent", { p_ids: ids, p_intent: p.intent });
     // A credit on that number may already have paid the seat (2026-12-03): then no Interac card.
     const { data: chk } = await supabase.rpc("loadq_seats_for_entry", { p_entry: entryId });
     const paidByCredit = (chk?.seats ?? []).some((x: any) => ids.includes(x.id) && x.method === "credit");
     if (paidByCredit) { say("Payé avec le crédit du client — aucun paiement à encaisser."); return; }
+    // Only an Interac payer gets the Interac instructions (2026-12-05).
+    if (p.intent === "cash") { say("Paiement comptant — encaissez avec « Comptant » quand vous recevez l'argent."); return; }
     if (p.phone && ids[0]) await sendInterac(ids[0], p.phone);
   };
 
   const sendInterac = async (seatId: string, phone: string) => {
     const { data, error } = await supabase.functions.invoke("loadq-seat-interac", { body: { seat_id: seatId } });
+    let code = data?.error as string | undefined;
+    if (error && (error as any).context?.json) { try { code = (await (error as any).context.json())?.error; } catch { /* ignore */ } }
+    if (code === "driver_no_interac") return say("Ce chauffeur n'a pas d'adresse Interac — touchez son nom › Interac, puis « Renvoyer texto ».", true);
     say(error || !data?.ok ? "Instructions Interac non envoyées — réessayez avec « Renvoyer texto »." : `Instructions Interac envoyées au ${phone}.`, !!(error || !data?.ok));
   };
 
@@ -332,6 +342,14 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     </div>
                   );
                 })()}
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: "1 1 120px" }}>Paiement · Payment</span>
+                  {(["interac", "cash"] as const).map((m) => (
+                    <span key={m} onClick={() => setPayIntent(m)} style={{ padding: "9px 14px", borderRadius: 9, fontWeight: 800, fontSize: 14, cursor: "pointer",
+                      border: `1.5px solid ${payIntent === m ? (m === "interac" ? AZURE : C.green) : C.line}`,
+                      background: payIntent === m ? (m === "interac" ? AZURE : C.green) : C.sheet, color: payIntent === m ? "#fff" : C.ink }}>
+                      {m === "interac" ? "Interac" : "Comptant"}</span>))}
+                </div>
                 <div style={{ display: "flex", gap: 8, marginTop: 9 }}>
                   <button disabled={busy} onClick={() => openSeat(n)} style={kind === "parcel" ? { ...btn(C, "dark"), background: PARCEL, borderColor: PARCEL } : btn(C, "dark")}>{kind === "parcel" ? "Ajouter le colis" : "Ajouter"}</button>
                   <button onClick={resetForm} style={btn(C, "ghost")}>Annuler</button>
@@ -363,7 +381,9 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                   <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>
                     {s.status === "paid"
                       ? <>Payé {s.method === "card" ? "par carte" : s.method === "cash" ? "comptant" : s.method === "credit" ? "par crédit" : "par Interac"} · <code>{s.reference}</code></>
-                      : <>À encaisser · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>}
+                      : s.pay_intent === "interac"
+                        ? <><b style={{ color: C.amber }}>Interac en attente{s.to_driver ? " (payé au chauffeur)" : ""}</b> · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>
+                        : <>À encaisser{s.pay_intent === "cash" ? " (comptant)" : ""} · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>}
                   </div>
                 </div>
                 {s.status === "paid" ? (

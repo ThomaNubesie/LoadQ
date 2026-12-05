@@ -30,7 +30,14 @@ const en$ = (c: number) => "$" + (c / 100).toFixed(2);
 
 type Seat = { seat_id: string; seat_no: number; seat_nos?: number[]; status: string; reference: string; fare_cents: number; passenger: string | null;
   phone: string | null; driver: string | null; make: string | null; model: string | null; color: string | null; plate: string | null;
-  origin: string; destination: string };
+  origin: string; destination: string;
+  // 2026-12-05: for the time being the passenger pays the DRIVER (their preference: email, phone or both)
+  pay_to_driver?: boolean; pay_to?: { pref: string | null; email: string | null; phone: string | null } | null };
+const fmtPh = (p?: string | null) => { const d = (p ?? "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : (p ?? ""); };
+// where to send: the driver's address(es), or LoadQ's
+const dests = (s: Seat): string[] => s.pay_to_driver ? [s.pay_to?.email, s.pay_to?.phone ? fmtPh(s.pay_to.phone) : null].filter(Boolean) as string[] : [INTERAC_TO];
+const destFr = (s: Seat) => dests(s).join(" ou au ").replace(/ ou au (?=[^@]*@)/, " ou à ");
+const destEn = (s: Seat) => dests(s).join(" or ");
 
 async function seat(id: string): Promise<Seat | null> {
   const r = await fetch(`${URL_}/rest/v1/rpc/loadq_seat_card`, { method: "POST",
@@ -99,10 +106,14 @@ function Card({ s }: { s: Seat }) {
       </div>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 38 }}>
         <Step n={1} fr="Ouvrez votre app bancaire › Virement Interac" en="Open your banking app › Interac e-Transfer" />
-        <Step n={2} fr={`Envoyez ${fr$(s.fare_cents)} à`} en={`Send ${en$(s.fare_cents)} to`}><Chip t={INTERAC_TO} /></Step>
+        <Step n={2} fr={s.pay_to_driver ? `Envoyez ${fr$(s.fare_cents)} à votre chauffeur ${first(s.driver)}` : `Envoyez ${fr$(s.fare_cents)} à`}
+              en={s.pay_to_driver ? `Send ${en$(s.fare_cents)} to your driver ${first(s.driver)}` : `Send ${en$(s.fare_cents)} to`}>
+          {dests(s).map((d) => <Chip key={d} t={d} />)}</Step>
         <Step n={3} fr="Dans le message, écrivez votre référence" en="In the message, write your reference"><Chip t={s.reference} big /></Step>
-        <Step n={4} fr={many(s) ? "C'est tout : vos places sont confirmées dès que le virement arrive." : "C'est tout : votre place est confirmée dès que le virement arrive."}
-              en={many(s) ? "That's it: your seats are confirmed as soon as the transfer arrives." : "That's it: your seat is confirmed as soon as the transfer arrives."} />
+        <Step n={4} fr={s.pay_to_driver ? (many(s) ? "C'est tout : vos places sont confirmées dès que votre chauffeur confirme la réception." : "C'est tout : votre place est confirmée dès que votre chauffeur confirme la réception.")
+                         : (many(s) ? "C'est tout : vos places sont confirmées dès que le virement arrive." : "C'est tout : votre place est confirmée dès que le virement arrive.")}
+              en={s.pay_to_driver ? (many(s) ? "That's it: your seats are confirmed as soon as your driver confirms receipt." : "That's it: your seat is confirmed as soon as your driver confirms receipt.")
+                         : (many(s) ? "That's it: your seats are confirmed as soon as the transfer arrives." : "That's it: your seat is confirmed as soon as the transfer arrives.")} />
       </div>
       <div style={{ display: "flex", marginTop: "auto", marginBottom: 44, justifyContent: "space-between", fontSize: 23, color: "#7D8490" }}>
         <span>Moving Canada one minivan at a time</span><span>support@loadq.ca</span>
@@ -112,6 +123,7 @@ function Card({ s }: { s: Seat }) {
 }
 
 function textFor(s: Seat) {
+  if (s.pay_to_driver) return textDriver(s);
   const name = first(s.passenger);
   const drv = first(s.driver);
   const car = `${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}`;
@@ -131,6 +143,24 @@ function textFor(s: Seat) {
     : `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}. ` +
       `To pay, send an Interac e-Transfer of ${en$(s.fare_cents)} to ${INTERAC_TO} with the reference ${s.reference} in the message. ` +
       `Your seat is confirmed as soon as the transfer arrives.`;
+  return `${fr}\n\n${en}`;
+}
+
+// Paid to the driver (2026-12-05): same message, the recipient is the driver.
+function textDriver(s: Seat) {
+  const name = first(s.passenger), drv = first(s.driver), n = nos(s).length;
+  const car = `${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}`;
+  const carE = `${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}`;
+  const fr = (many(s)
+      ? `Bonjour${name ? " " + name : ""}, ici LoadQ. Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total. Pour les payer, `
+      : `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}. Pour la payer, `) +
+    `envoyez un virement Interac de ${fr$(s.fare_cents)} directement à votre chauffeur${drv ? " " + drv : ""}, à ${destFr(s)}, avec la référence ${s.reference} dans le message. ` +
+    (many(s) ? "Vos places sont confirmées dès que votre chauffeur confirme la réception." : "Votre place est confirmée dès que votre chauffeur confirme la réception.");
+  const en = (many(s)
+      ? `Hi${name ? " " + name : ""}, this is LoadQ. Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total. To pay, `
+      : `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}. To pay, `) +
+    `send an Interac e-Transfer of ${en$(s.fare_cents)} directly to your driver${drv ? " " + drv : ""}, to ${destEn(s)}, with the reference ${s.reference} in the message. ` +
+    (many(s) ? "Your seats are confirmed as soon as your driver confirms receipt." : "Your seat is confirmed as soon as your driver confirms receipt.");
   return `${fr}\n\n${en}`;
 }
 
@@ -159,6 +189,7 @@ Deno.serve(async (req) => {
     const s = await seat(String(b.seat_id ?? ""));
     if (!s || !s.seat_id) return json({ ok: false, error: "not_found" }, 404);
     if (s.status !== "awaiting") return json({ ok: false, error: "not_awaiting", status: s.status }, 400);
+    if (s.pay_to_driver && dests(s).length === 0) return json({ ok: false, error: "driver_no_interac" }, 400);
     const digits = (s.phone ?? "").replace(/\D/g, "").slice(-10);
     if (digits.length !== 10) return json({ ok: false, error: "no_phone" }, 400);
 

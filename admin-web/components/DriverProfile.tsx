@@ -70,6 +70,20 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   const [docs, setDocs] = useState<{ doc_type: string; label: string; status: string; expired: boolean; expires_on: string | null; notes: string | null }[]>([]);
   const [upFor, setUpFor] = useState<string | null>(null);
   // New car (2026-11-30): same pickers as the new-driver form. seats count the driver (7 = 6 passengers).
+  // Interac preference (2026-12-05): where passengers send the driver's Interac, while it goes to drivers.
+  const [ix, setIx] = useState<{ pref: string | null; email: string; phone: string; mode: boolean } | null>(null);
+  const [ixMsg, setIxMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  useEffect(() => {
+    supabase.rpc("loadq_sheet_driver_interac", { p_driver: driverId }).then(({ data }) => {
+      if (data?.ok) setIx({ pref: data.pref ?? null, email: data.email ?? data.account_email ?? "", phone: data.phone ?? data.account_phone ?? "", mode: !!data.mode_driver });
+    });
+  }, [driverId]);
+  const saveIx = async (pref: string) => {
+    if (!ix) return;
+    const { data } = await supabase.rpc("loadq_sheet_driver_interac", { p_driver: driverId, p_pref: pref, p_email: ix.email, p_phone: ix.phone, p_save: true });
+    if (!data?.ok) return setIxMsg({ t: data?.error === "email_required" ? "Entrez un courriel Interac valide." : data?.error === "phone_required" ? "Entrez un numéro Interac valide." : "Enregistrement impossible.", bad: true });
+    setIx({ ...ix, pref: data.pref }); setIxMsg({ t: "Préférence Interac enregistrée." });
+  };
   const [adding, setAdding] = useState(false);
   const [nv, setNv] = useState({ make: "", model: "", color: "", plate: "", seats: 7, useNow: true });
   const [vMsg, setVMsg] = useState<{ t: string; bad?: boolean } | null>(null);
@@ -225,6 +239,23 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
             {full && (
               <a href={`/sheet/voyages?driver=${driverId}`} style={{ ...pill("#8A5A14"), marginTop: 14, textDecoration: "none" }}>
                 Voyages de ce chauffeur — passagers et colis</a>)}
+            {ix && (
+              <div style={{ marginTop: 18, border: "1.5px solid #D5DAE1", borderRadius: 12, padding: 12 }}>
+                <div style={{ ...lab, margin: 0, fontSize: 12.5, color: "#15171C" }}>INTERAC — OÙ LES PASSAGERS LE PAIENT</div>
+                {!ix.mode && <div style={{ fontSize: 12.5, color: "#6B7380", marginTop: 4 }}>En ce moment les passagers paient LoadQ ; cette préférence servira quand l&apos;Interac va aux chauffeurs.</div>}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 8 }}>
+                  <div><div style={lab}>COURRIEL INTERAC</div><input id="ix-email" value={ix.email} onChange={(e) => setIx({ ...ix, email: e.target.value })} inputMode="email" autoCapitalize="none" style={inp} /></div>
+                  <div><div style={lab}>TÉLÉPHONE INTERAC</div><input id="ix-phone" value={ix.phone} onChange={(e) => setIx({ ...ix, phone: e.target.value })} inputMode="tel" style={inp} /></div>
+                </div>
+                <div style={{ fontSize: 12.5, color: "#3A4150", fontWeight: 700, margin: "10px 0 6px" }}>Envoyer aux passagers :</div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {([["email", "Courriel"], ["phone", "Téléphone"], ["both", "Les deux"]] as const).map(([k, l]) => (
+                    <span key={k} onClick={() => saveIx(k)} style={{ ...pill(ix.pref === k ? "#1D4ED8" : "#3A4150"), ...(ix.pref === k ? {} : { background: "#fff", color: "#3A4150" }) }}>
+                      {ix.pref === k ? "✓ " : ""}{l}</span>))}
+                </div>
+                {!ix.pref && <div style={{ fontSize: 12.5, color: "#B45309", marginTop: 6 }}>Aucune préférence : choisissez-en une pour que l&apos;Interac lui arrive.</div>}
+                {ixMsg && <div style={{ marginTop: 6, fontSize: 13.5, fontWeight: 700, color: ixMsg.bad ? "#C62828" : "#1F8A4C" }}>{ixMsg.t}</div>}
+              </div>)}
             <div style={{ ...lab, marginTop: 18, fontSize: 12.5, color: "#15171C" }}>VÉHICULE</div>
             {vehs.length >= 1 && (
               <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 4 }}>
