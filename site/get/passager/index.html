@@ -29,7 +29,11 @@
            font-weight:800; font-size:17px; text-decoration:none; }
     .btn.ghost { background:transparent; color:var(--ink); border:1.5px solid #2A3040; margin-top:12px; font-size:15px; padding:13px; }
     .stores { display:flex; gap:10px; justify-content:center; margin-top:18px; flex-wrap:wrap; }
-    .stores img { height:44px; width:auto; }
+    .stores img { height:52px; width:auto; }
+    .promo { margin-top:16px; border:2px solid #FF8A1A; border-radius:16px; padding:14px 14px 16px; }
+    .promo b.big { display:block; font-size:22px; font-weight:900; letter-spacing:.3px; color:#fff; }
+    .promo .pts { color:#FF8A1A; font-weight:900; font-size:18px; margin-top:4px; }
+    .promo .stores { margin-top:12px; }
     .note { font-size:13px; margin-top:22px; color:#7C8697; }
   </style>
 </head>
@@ -41,9 +45,16 @@
     <a id="go" class="btn" href="#">Télécharger LoadQ · Get LoadQ</a>
     <a id="have" class="btn ghost" href="loadq://sign-in?role=passenger&mode=signup">J'ai déjà LoadQ — ouvrir · I already have LoadQ — open</a>
     <p>À l'ouverture de l'app, choisissez <b style="color:#fff">« Passager »</b>.<br /><span class="en">When the app opens, choose “Passenger”.</span></p>
-    <div class="stores" id="stores">
-      <a href="https://apps.apple.com/ca/app/id6770652996"><img src="/assets/badge-app-store.png" alt="App Store" /></a>
-      <a href="https://play.google.com/store/apps/details?id=ca.loadq.app"><img src="/assets/badge-google-play.png" alt="Google Play" /></a>
+    <!-- 2026-12-05 (Thomas): bold "download the app", points, BOTH badges tappable on every device -->
+    <div class="promo">
+      <b class="big">TÉLÉCHARGEZ L'APP LOADQ</b>
+      <span class="en">DOWNLOAD THE LOADQ APP</span>
+      <div class="pts">+3 000 points offerts · promotions, offres et points</div>
+      <span class="en">+3,000 points · deals, offers and points</span>
+      <div class="stores" id="stores">
+        <a href="https://apps.apple.com/ca/app/id6770652996"><img src="/assets/badge-app-store.png" alt="Télécharger dans l'App Store" /></a>
+        <a href="https://play.google.com/store/apps/details?id=ca.loadq.app"><img src="/assets/badge-google-play.png" alt="Disponible sur Google Play" /></a>
+      </div>
     </div>
     <p class="note">LoadQ · Concord Express Co Inc.</p>
   </div>
@@ -53,6 +64,9 @@
       var ios = "https://apps.apple.com/ca/app/id6770652996";
       var play = "https://play.google.com/store/apps/details?id=ca.loadq.app";
       var path = "sign-in?role=passenger&mode=signup";
+      // invite link (2026-12-05): the app, if already installed, keeps the friend's code
+      var inv = (new URLSearchParams(location.search).get("i") || "").toUpperCase();
+      if (/^[A-Z0-9]{6}$/.test(inv)) path += "&invite=" + inv;
       var go = document.getElementById("go"), have = document.getElementById("have"), msg = document.getElementById("msg");
       var target = null;
       if (/Android/i.test(ua)) {
@@ -64,7 +78,7 @@
       }
       if (target) {
         go.setAttribute("href", target);
-        document.getElementById("stores").style.display = "none";
+        /* the badges stay visible and tappable (2026-12-05) */
         // Remember this visit so that, after a fresh install, LoadQ opens on passenger sign-up
         // (the stores drop the link). Only a salted hash of the network address is kept, 2 h.
         var moved = false, leave = function () { if (!moved) { moved = true; window.location.href = target; } };
@@ -72,7 +86,7 @@
           fetch("https://kzjptcpjpwlxfofzhyku.functions.supabase.co/loadq-install-hint", {
             method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "mark", intent: "passenger", platform: /Android/i.test(ua) ? "android" : "ios",
-                                   src: new URLSearchParams(location.search).get("src") || "", r: new URLSearchParams(location.search).get("r") || "", via: new URLSearchParams(location.search).get("via") || "" })
+                                   src: new URLSearchParams(location.search).get("src") || "", r: new URLSearchParams(location.search).get("r") || "", i: new URLSearchParams(location.search).get("i") || "", via: new URLSearchParams(location.search).get("via") || "" })
           }).then(leave, leave);
         } catch (e) { /* never block the store */ }
         setTimeout(leave, 1200);
@@ -81,7 +95,7 @@
         try {
           fetch("https://kzjptcpjpwlxfofzhyku.functions.supabase.co/loadq-install-hint", {
             method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "visit", src: new URLSearchParams(location.search).get("src") || "", r: new URLSearchParams(location.search).get("r") || "", via: new URLSearchParams(location.search).get("via") || "" }) });
+            body: JSON.stringify({ action: "visit", src: new URLSearchParams(location.search).get("src") || "", r: new URLSearchParams(location.search).get("r") || "", i: new URLSearchParams(location.search).get("i") || "", via: new URLSearchParams(location.search).get("via") || "" }) });
         } catch (e) { /* counting never blocks the page */ }
         go.style.display = "none"; have.style.display = "none";
         msg.innerHTML = "Ouvrez ce lien sur votre téléphone, ou choisissez votre boutique :<br /><span class='en'>Open this link on your phone, or pick your store:</span>";

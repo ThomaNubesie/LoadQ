@@ -85,10 +85,10 @@ function Card({ d }: { d: any }) {
         <div style={{ display: "flex", fontSize: 24, fontWeight: 700, color: accent, border: `3px solid ${accent}`, borderRadius: 40, padding: "8px 22px" }}>
           {kind === "trip" ? "PAYÉ · PAID" : kind === "credit" ? "CRÉDIT · CREDIT" : "REMBOURSÉ · REFUNDED"}</div>
       </div>
-      <div style={{ display: "flex", fontSize: 64, fontWeight: 900, color: "#fff", marginTop: 50 }}>{title[0]}</div>
+      <div style={{ display: "flex", fontSize: 64, fontWeight: 900, color: "#fff", marginTop: kind === "trip" ? 30 : 50 }}>{title[0]}</div>
       <div style={{ display: "flex", fontSize: 32, color: MUTED, marginTop: 4 }}>{title[1]}</div>
 
-      <div style={{ display: "flex", flexDirection: "column", marginTop: 36, backgroundColor: CARD, border: `2px solid ${LINE}`, borderRadius: 22, padding: "26px 30px" }}>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: kind === "trip" ? 24 : 36, backgroundColor: CARD, border: `2px solid ${LINE}`, borderRadius: 22, padding: "26px 30px" }}>
         <div style={{ display: "flex", alignItems: "center", fontSize: 36, fontWeight: 900, color: "#fff" }}>
           {d.zone_name}{d.city ? <span style={{ color: MUTED, fontWeight: 500, fontSize: 28, marginLeft: 10 }}>({d.city})</span> : null}<Arrow size={34} />{dest}</div>
         <div style={{ display: "flex", fontSize: 26, color: SOFT, marginTop: 10 }}>{tripAt.fr}</div>
@@ -117,6 +117,24 @@ function Card({ d }: { d: any }) {
         <div style={{ display: "flex", flexDirection: "column", marginTop: 18 }}>
           <div style={{ display: "flex", fontSize: 24, color: SOFT }}>Paiera automatiquement votre prochaine place réservée avec ce numéro.</div>
           <div style={{ display: "flex", fontSize: 21, color: MUTED, marginTop: 2 }}>Will automatically pay your next seat booked with this number.</div>
+        </div>) : null}
+
+      {kind === "trip" ? (
+        // 2026-12-05 (Thomas): bold "download the app" + both store badges + points. The image can't be
+        // tapped; the link in the text and the page it opens carry the tappable badges.
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 26, border: `3px solid ${ORANGE}`, borderRadius: 20, padding: "18px 24px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <div style={{ display: "flex", fontSize: 34, fontWeight: 900, color: "#fff" }}>TÉLÉCHARGEZ L&apos;APP LOADQ</div>
+              <div style={{ display: "flex", fontSize: 22, color: MUTED, marginTop: 2 }}>DOWNLOAD THE LOADQ APP</div>
+            </div>
+            <div style={{ display: "flex", fontSize: 30, fontWeight: 900, color: ORANGE }}>+3 000 pts</div>
+          </div>
+          <div style={{ display: "flex", fontSize: 22, color: SOFT, marginTop: 6 }}>Promotions, offres et points · Deals, offers and points</div>
+          <div style={{ display: "flex", gap: 16, marginTop: 14 }}>
+            <img src="https://loadq.ca/assets/badge-app-store.png" height={62} style={{ height: 62 }} />
+            <img src="https://loadq.ca/assets/badge-google-play.png" height={62} style={{ height: 62 }} />
+          </div>
         </div>) : null}
 
       <div style={{ display: "flex", flexDirection: "column", marginTop: "auto", marginBottom: 44 }}>
