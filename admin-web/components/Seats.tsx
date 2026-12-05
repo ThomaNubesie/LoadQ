@@ -131,6 +131,9 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
       if (!name.trim()) return say("Le nom de l'expéditeur.", true);
       if (!rName.trim()) return say("Le nom du destinataire.", true);
     } else if (!name.trim()) return say("Le nom du passager, au moins un prénom.", true);
+    // Phone and email are required (2026-12-05, Thomas: "email and phone number should not be facultatif").
+    if (phone.replace(/\D/g, "").length < 10) return say(kind === "parcel" ? "Le téléphone de l'expéditeur (10 chiffres)." : "Le téléphone du passager (10 chiffres).", true);
+    if (kind === "passenger" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Le courriel du passager (ex. nom@exemple.com).", true);
     if (!payIntent) return say("Choisissez le paiement : Interac ou Comptant.", true);
     if (kind === "passenger" && email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Courriel invalide.", true);
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
@@ -311,9 +314,9 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 </div>
                 {kind === "passenger" ? (<>
                   <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du passager" style={inp(C)} />
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone (facultatif)"
+                  <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone"
                     inputMode="tel" style={{ ...inp(C), marginTop: 7 }} />
-                  <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Courriel (facultatif)"
+                  <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Courriel"
                     inputMode="email" type="email" autoCapitalize="none" style={{ ...inp(C), marginTop: 7 }} />
                 </>) : (<>
                   <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "2px 0 5px" }}>EXPÉDITEUR · SENDER</div>
