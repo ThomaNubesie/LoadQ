@@ -109,7 +109,8 @@ function Card({ s }: { s: Seat }) {
         <Step n={2} fr={s.pay_to_driver ? `Envoyez ${fr$(s.fare_cents)} à votre chauffeur ${first(s.driver)}` : `Envoyez ${fr$(s.fare_cents)} à`}
               en={s.pay_to_driver ? `Send ${en$(s.fare_cents)} to your driver ${first(s.driver)}` : `Send ${en$(s.fare_cents)} to`}>
           {dests(s).map((d) => <Chip key={d} t={d} />)}</Step>
-        <Step n={3} fr="Dans le message, écrivez votre référence" en="In the message, write your reference"><Chip t={s.reference} big /></Step>
+        <Step n={3} fr={s.pay_to_driver ? "Si possible, écrivez votre référence dans le message" : "Dans le message, écrivez votre référence"}
+              en={s.pay_to_driver ? "If you can, write your reference in the message" : "In the message, write your reference"}><Chip t={s.reference} big /></Step>
         <Step n={4} fr={s.pay_to_driver ? (many(s) ? "C'est tout : vos places sont confirmées dès que votre chauffeur confirme la réception." : "C'est tout : votre place est confirmée dès que votre chauffeur confirme la réception.")
                          : (many(s) ? "C'est tout : vos places sont confirmées dès que le virement arrive." : "C'est tout : votre place est confirmée dès que le virement arrive.")}
               en={s.pay_to_driver ? (many(s) ? "That's it: your seats are confirmed as soon as your driver confirms receipt." : "That's it: your seat is confirmed as soon as your driver confirms receipt.")
@@ -154,12 +155,12 @@ function textDriver(s: Seat) {
   const fr = (many(s)
       ? `Bonjour${name ? " " + name : ""}, ici LoadQ. Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total. Pour les payer, `
       : `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}. Pour la payer, `) +
-    `envoyez un virement Interac de ${fr$(s.fare_cents)} directement à votre chauffeur${drv ? " " + drv : ""}, à ${destFr(s)}, avec la référence ${s.reference} dans le message. ` +
+    `envoyez un virement Interac de ${fr$(s.fare_cents)} directement à votre chauffeur${drv ? " " + drv : ""}, à ${destFr(s)}. Si possible, écrivez ${s.reference} dans le message. ` +
     (many(s) ? "Vos places sont confirmées dès que votre chauffeur confirme la réception." : "Votre place est confirmée dès que votre chauffeur confirme la réception.");
   const en = (many(s)
       ? `Hi${name ? " " + name : ""}, this is LoadQ. Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total. To pay, `
       : `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}. To pay, `) +
-    `send an Interac e-Transfer of ${en$(s.fare_cents)} directly to your driver${drv ? " " + drv : ""}, to ${destEn(s)}, with the reference ${s.reference} in the message. ` +
+    `send an Interac e-Transfer of ${en$(s.fare_cents)} directly to your driver${drv ? " " + drv : ""}, to ${destEn(s)}. If you can, write ${s.reference} in the message. ` +
     (many(s) ? "Your seats are confirmed as soon as your driver confirms receipt." : "Your seat is confirmed as soon as your driver confirms receipt.");
   return `${fr}\n\n${en}`;
 }
