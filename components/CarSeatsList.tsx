@@ -47,11 +47,13 @@ export function CarSeatsList({ entryId }: { entryId: string }) {
         const waitCash = s.status === "awaiting" && s.pay_intent === "cash";
         const state = s.status === "paid" ? `${t("carSeatPaid")}${s.method ? " · " + (s.method === "cash" ? (fr ? "comptant" : "cash") : s.method === "credit" ? (fr ? "crédit" : "credit") : s.method === "card" ? (fr ? "carte" : "card") : "Interac") : ""}`
           : waitInterac ? t("carSeatInteracWait") : waitCash ? t("carSeatCashWait") : t("carSeatUnpaid");
-        const color = s.status === "paid" ? Colors.green : waitInterac ? Colors.yellow : Colors.t3;
+        // Green = paid, yellow = not paid yet, whatever the method (2026-12-05, Thomas).
+        const paid = s.status === "paid";
+        const color = paid ? Colors.green : Colors.yellow;
         return (
           <View key={s.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, borderTopWidth: 0.5, borderTopColor: Colors.border }}>
-            <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: s.status === "paid" ? Colors.green : Colors.cardAlt, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: s.status === "paid" ? "#fff" : Colors.t1, fontWeight: "800", fontSize: 12.5 }}>{s.seat_no}</Text>
+            <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: paid ? Colors.green : Colors.yellow, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: paid ? "#fff" : "#2A2000", fontWeight: "800", fontSize: 12.5 }}>{s.seat_no}</Text>
             </View>
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
