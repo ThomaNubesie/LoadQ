@@ -53,7 +53,7 @@ const Arrow = ({ size = 30, color = ORANGE }: { size?: number; color?: string })
   </svg>
 );
 const Row = ({ fr, en, v, big }: { fr: string; en: string; v: string; big?: boolean }) => (
-  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "13px 0", borderBottom: `2px solid ${LINE}` }}>
+  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: `2px solid ${LINE}` }}>
     <div style={{ display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", fontSize: 26, fontWeight: 700, color: SOFT }}>{fr}</div>
       <div style={{ display: "flex", fontSize: 20, color: MUTED, marginTop: 2 }}>{en}</div>
@@ -69,7 +69,7 @@ function Card({ d }: { d: any }) {
   const amountLabel = kind === "credit" ? ["Montant crédité", "Amount credited"] : kind === "refund" ? ["Montant remboursé", "Amount refunded"] : ["Total payé", "Total paid"];
   const dest = DEST[d.destination] ?? cap(d.destination);
   const seats: number[] = d.seat_nos ?? [];
-  const tripAt = parts(d.trip_at), issued = parts(d.issued_at);
+  const tripAt = parts(d.trip_at);
   const car = [carName(d.car), COLOR_FR[(d.color ?? "").toLowerCase()]].filter(Boolean).join(" ");
   const methods: string[] = (d.methods ?? [d.method]).filter(Boolean);
   const payFr = kind === "refund" ? (d.method === "cash" ? "comptant" : "virement Interac") : methods.map((m) => PAY_FR[m] ?? m).join(" + ");
@@ -85,10 +85,10 @@ function Card({ d }: { d: any }) {
         <div style={{ display: "flex", fontSize: 24, fontWeight: 700, color: accent, border: `3px solid ${accent}`, borderRadius: 40, padding: "8px 22px" }}>
           {kind === "trip" ? "PAYÉ · PAID" : kind === "credit" ? "CRÉDIT · CREDIT" : "REMBOURSÉ · REFUNDED"}</div>
       </div>
-      <div style={{ display: "flex", fontSize: 64, fontWeight: 900, color: "#fff", marginTop: kind === "trip" ? 30 : 50 }}>{title[0]}</div>
+      <div style={{ display: "flex", fontSize: kind === "trip" ? 58 : 64, fontWeight: 900, color: "#fff", marginTop: kind === "trip" ? 34 : 54 }}>{title[0]}</div>
       <div style={{ display: "flex", fontSize: 32, color: MUTED, marginTop: 4 }}>{title[1]}</div>
 
-      <div style={{ display: "flex", flexDirection: "column", marginTop: kind === "trip" ? 24 : 36, backgroundColor: CARD, border: `2px solid ${LINE}`, borderRadius: 22, padding: "26px 30px" }}>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: kind === "trip" ? 30 : 40, backgroundColor: CARD, border: `2px solid ${LINE}`, borderRadius: 22, padding: "26px 30px" }}>
         <div style={{ display: "flex", alignItems: "center", fontSize: 36, fontWeight: 900, color: "#fff" }}>
           {d.zone_name}{d.city ? <span style={{ color: MUTED, fontWeight: 500, fontSize: 28, marginLeft: 10 }}>({d.city})</span> : null}<Arrow size={34} />{dest}</div>
         <div style={{ display: "flex", fontSize: 26, color: SOFT, marginTop: 10 }}>{tripAt.fr}</div>
@@ -106,7 +106,7 @@ function Card({ d }: { d: any }) {
         {d.receipt_ref ? <Row fr="N° du reçu" en="Receipt no." v={d.receipt_ref} /> : null}
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 30, backgroundColor: accent, borderRadius: 20, padding: "22px 30px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: kind === "trip" ? 24 : 30, backgroundColor: accent, borderRadius: 20, padding: "22px 30px" }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", fontSize: 30, fontWeight: 900, color: BG }}>{amountLabel[0]}</div>
           <div style={{ display: "flex", fontSize: 22, fontWeight: 700, color: BG, opacity: 0.75 }}>{amountLabel[1]}</div>
@@ -122,7 +122,7 @@ function Card({ d }: { d: any }) {
       {kind === "trip" ? (
         // 2026-12-05 (Thomas): bold "download the app" + both store badges + points. The image can't be
         // tapped; the link in the text and the page it opens carry the tappable badges.
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 26, border: `3px solid ${ORANGE}`, borderRadius: 20, padding: "18px 24px" }}>
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 28, border: `3px solid ${ORANGE}`, borderRadius: 20, padding: "22px 26px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <div style={{ display: "flex", fontSize: 34, fontWeight: 900, color: "#fff" }}>TÉLÉCHARGEZ L&apos;APP LOADQ</div>
@@ -131,15 +131,15 @@ function Card({ d }: { d: any }) {
             <div style={{ display: "flex", fontSize: 30, fontWeight: 900, color: ORANGE }}>+3 000 pts</div>
           </div>
           <div style={{ display: "flex", fontSize: 22, color: SOFT, marginTop: 6 }}>Promotions, offres et points · Deals, offers and points</div>
-          <div style={{ display: "flex", gap: 16, marginTop: 14 }}>
+          <div style={{ display: "flex", gap: 18, marginTop: 18 }}>
             <img src="https://loadq.ca/assets/badge-app-store.png" height={62} style={{ height: 62 }} />
             <img src="https://loadq.ca/assets/badge-google-play.png" height={62} style={{ height: 62 }} />
           </div>
         </div>) : null}
 
       <div style={{ display: "flex", flexDirection: "column", marginTop: "auto", marginBottom: 44 }}>
-        <div style={{ display: "flex", fontSize: 21, color: MUTED }}>{`Émis le ${issued.fr} · Issued ${issued.en}`}</div>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 23, color: "#7D8490", marginTop: 10 }}>
+        {/* "Émis le …" removed (2026-12-05, Thomas): the trip date is already in the box above. */}
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 23, color: "#7D8490" }}>
           <span>Concord Express Co Inc.</span><span>support@loadq.ca</span>
         </div>
       </div>
