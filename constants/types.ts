@@ -82,6 +82,9 @@ export interface QueueEntry {
   pushback_count?: number;
   expiry_stage?: number | null;
   expiry_msg_at?: string | null;
+  // Set when a writer granted this entry an urgence at the tablet: head of the
+  // line, departs with 3 aboard. Rationed 1/week, 2/month.
+  urgence_id?: string | null;
 }
 
 export interface SeatConfirmation {
