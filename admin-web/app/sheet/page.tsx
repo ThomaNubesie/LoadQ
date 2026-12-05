@@ -28,6 +28,7 @@ import { supabase } from "@/lib/supabase";
 import { getVehicleImageUrl } from "@/lib/vehicleImage";
 import { SeatStrip, SeatPanel, DepartureReceipt, type CarSeats } from "@/components/Seats";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
+import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
 import {
   Search, X, ArrowLeftRight, ArrowUpDown, Undo2, LogOut, RefreshCw, KeyRound,
   UserPlus, ShieldAlert, WifiOff, Camera, Check, Sun, SunMoon, Moon,
@@ -141,6 +142,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [profileFor, setProfileFor] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
+  const raffle = useRaffleAdmin();
+  const [raffleOpen, setRaffleOpen] = useState(false);
   const [line, setLine] = useState<Line | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   // Ottawa label per driver (UG → Montréal daily rules) and the 14:00 roll call state.
@@ -389,6 +392,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     <div style={{ background: C.bg, minHeight: "100vh", padding: 12, fontFamily: "-apple-system,Inter,Segoe UI,Roboto,sans-serif", color: C.ink }}>
       <div style={{ maxWidth: 1000, margin: "0 auto", background: C.sheet, borderRadius: 14, overflow: "hidden", boxShadow: "0 8px 30px rgba(0,0,0,.10)" }}>
 
+        {raffleOpen && <RafflePanel onClose={() => { setRaffleOpen(false); raffle.load(); }} />}
         <div style={{ background: C.band, color: C.bandInk, padding: "13px 18px", display: "flex", alignItems: "center", gap: 13, flexWrap: "wrap" }}>
           <Wordmark on={C.band} size={21} />
           {/* The incident register is the other thing the writer needs at the
@@ -399,6 +403,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           <Link href="/rules" style={{ textDecoration: "none", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
             Règlement
           </Link>
+          {/* Raffle backup for raffle admins, during registration and the draw (2026-12-05) */}
+          {raffle.l && (raffle.l.phase === "checkin" || raffle.l.phase === "draw") && (
+            <span onClick={() => setRaffleOpen(true)} style={{ cursor: "pointer", color: "#fff", fontSize: 13.5, fontWeight: 800, padding: "7px 12px", borderRadius: 9, background: "#FF8A1A" }}>
+              Tirage{raffle.l.phase === "draw" ? " · tirer" : " · inscrire"}
+            </span>)}
           <select
             value={line ? `${line.zone_id}|${line.destination}` : ""}
             onChange={(e) => setLine(lines.find((l) => `${l.zone_id}|${l.destination}` === e.target.value) ?? null)}
