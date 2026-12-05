@@ -107,6 +107,16 @@ export default function PassengerProfileScreen() {
             <Text style={s.updateCta}>{t("updateNow")}</Text>
           </TouchableOpacity>
         )}
+        {/* Points (2026-12-05): a button to the details screen */}
+        <TouchableOpacity onPress={() => router.push("/(passenger)/points" as any)} activeOpacity={0.85}
+          style={{ flexDirection: "row", alignItems: "center", backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 14, marginBottom: 14 }}>
+          <Text style={{ fontSize: 20, marginRight: 10 }}>★</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: Colors.t1, fontSize: 15, fontWeight: "800" }}>{t("ptsBtn")}</Text>
+            <Text style={{ color: Colors.t3, fontSize: 12, marginTop: 1 }}>{t("ptsBtnSub")}</Text>
+          </View>
+          <Text style={{ color: Colors.t3, fontSize: 20 }}>›</Text>
+        </TouchableOpacity>
         <View style={s.avatar}>
           <TouchableOpacity onPress={handlePickAvatar} disabled={uploading} activeOpacity={0.8}>
             <View style={s.avatarCircle}>

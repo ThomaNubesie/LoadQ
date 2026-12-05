@@ -24,6 +24,8 @@ export function claimInstallHint(): Promise<"passenger" | null> {
       });
       clearTimeout(t);
       const j = await r.json().catch(() => null);
+      // Invite link (2026-12-05): keep the friend's code; the points card records it once the account exists.
+      if (typeof j?.invite === "string" && /^[A-Z0-9]{6}$/.test(j.invite)) await AsyncStorage.setItem("loadq.pending_invite", j.invite);
       return j?.intent === "passenger" ? "passenger" : null;
     } catch { return null; }
   })();

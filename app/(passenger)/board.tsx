@@ -1,3 +1,4 @@
+import { PointsPill } from "../../components/PointsCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Modal, Pressable, Image, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -347,6 +348,8 @@ export default function BoardScreen() {
           )}
           {zoneMeta && <Text style={s.dateTxt}>{dateLabel}</Text>}
         </View>
+        {/* Points on the home screen (2026-12-05) */}
+        <PointsPill />
         <TouchableOpacity onPress={() => router.push("/(passenger)/messages" as any)} style={s.msgBtn} activeOpacity={0.7} hitSlop={8}>
           <MessageSquare size={20} color={Colors.t1} strokeWidth={2} />
           <Text style={s.msgAdminTag}>{t("adminTag")}</Text>

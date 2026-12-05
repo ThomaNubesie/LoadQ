@@ -16,6 +16,7 @@ export default function PassengerLayout() {
       <Stack.Screen name="loading" />
       <Stack.Screen name="zones" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="points" />
       <Stack.Screen name="history" />
       <Stack.Screen name="messages" />
       <Stack.Screen name="loading-times" />
