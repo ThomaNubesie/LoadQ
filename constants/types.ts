@@ -85,6 +85,18 @@ export interface QueueEntry {
   // Set when a writer granted this entry an urgence at the tablet: head of the
   // line, departs with 3 aboard. Rationed 1/week, 2/month.
   urgence_id?: string | null;
+  // Passenger cap for THIS entry, driver excluded — an urgence sets it to 3.
+  // Mirrors loadq_cap_seats(): the cap only ever shrinks the car, never grows it.
+  seat_cap?: number | null;
+}
+
+// Passenger seats this entry may actually fill: the vehicle, cut down by any
+// seat_cap on the entry. An urgence sets seat_cap = 3, so an 8-seat Odyssey
+// offers 3 — which is the whole point of the urgence, and what the tablet shows.
+export function passengerSeats(entry?: Pick<QueueEntry, "seat_cap"> & { vehicle?: Vehicle | null } | null): number {
+  const total  = entry?.vehicle?.seats || 4;
+  const capped = entry?.seat_cap != null ? Math.min(total, entry.seat_cap + 1) : total;
+  return Math.max(capped - 1, 1);
 }
 
 export interface SeatConfirmation {

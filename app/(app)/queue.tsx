@@ -15,7 +15,7 @@ import { Colors } from "../../constants/colors";
 // The tablet paints an urgence in its own red (#B4431F in the sheet palette),
 // which reads orange. Same colour here so one symbol means one thing on both boards.
 const URGENCE = "#B4431F";
-import { QueueEntry, Vehicle } from "../../constants/types";
+import { QueueEntry, Vehicle, passengerSeats } from "../../constants/types";
 import SeatSvg from "../../components/SeatSvg";
 import BottomNav from "../../components/BottomNav";
 import KolisParcels from "../../components/KolisParcels";
@@ -538,7 +538,8 @@ export default function QueueScreen() {
   const renderEntry = (entry: QueueEntry, idx: number) => {
     const vehicle  = entry.vehicle;
     const totalSeats = vehicle?.seats || 4;
-    const seats      = Math.max(totalSeats - 1, 1); // exclude driver
+    // Driver excluded, and cut to the entry's seat_cap — an urgence departs with 3.
+    const seats      = passengerSeats(entry);
     const boarded  = entry.seats_boarded || 0;
     const isMe     = entry.driver_id === myId;
     const sc       = statusColor(entry.status);
