@@ -129,6 +129,10 @@ begin
     end loop;
   end if;
   v_d := public.loadq__digits(p.phone);
+  -- Trips taken before points existed (Thomas: "when they download the app yes"): credited the first
+  -- time the passenger opens their points in the app. (kind, ref) uniqueness = never twice.
+  perform public.loadq_points_award(v_d, 'trip', t.reference, coalesce(nullif(public.loadq_setting('points_trip'),'')::int, 0), 'Voyage ' || t.reference)
+     from (select distinct reference from public.loadq_seat_trips where phone_digits = v_d) t;
   update public.loadq_points_ledger set passenger_id = p.id where phone_digits = v_d and passenger_id is null;
   return json_build_object('ok', true, 'balance', public.loadq_points_balance(v_d),
     'cap', coalesce(nullif(public.loadq_setting('points_cap'), '')::int, 1000000),

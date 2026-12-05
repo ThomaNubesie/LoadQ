@@ -132,8 +132,8 @@ function Card({ d }: { d: any }) {
           </div>
           <div style={{ display: "flex", fontSize: 22, color: SOFT, marginTop: 6 }}>Promotions, offres et points · Deals, offers and points</div>
           <div style={{ display: "flex", gap: 18, marginTop: 18 }}>
-            <img src="https://loadq.ca/assets/badge-app-store.png" height={62} style={{ height: 62 }} />
-            <img src="https://loadq.ca/assets/badge-google-play.png" height={62} style={{ height: 62 }} />
+            <img src="https://loadq.ca/assets/badge-app-store.png?v=2" height={62} style={{ height: 62 }} />
+            <img src="https://loadq.ca/assets/badge-google-play.png?v=2" height={62} style={{ height: 62 }} />
           </div>
         </div>) : null}
 
