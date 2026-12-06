@@ -137,6 +137,8 @@ export type RaffleProbation = {
   verified: boolean;
   // 2026-12-06 (pie, version C): how each probation day was spent — loadq_probation_days.
   days_departed?: number; days_at_lot?: number; days_absent?: number; days_to_come?: number; trips?: number;
+  // one entry per day from signup to today: departed | at_lot | absent | today_none
+  day_kinds?: string[];
 };
 
 export const RaffleAPI = {
