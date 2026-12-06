@@ -135,12 +135,14 @@ export type RaffleProbation = {
   in_probation: boolean;
   waived: boolean;
   verified: boolean;
+  // 2026-12-06 (pie, version C): how each probation day was spent — loadq_probation_days.
+  days_departed?: number; days_at_lot?: number; days_absent?: number; days_to_come?: number; trips?: number;
 };
 
 export const RaffleAPI = {
   // null = past probation, waived, or no driver row — nothing to draw either way.
   async probation(): Promise<RaffleProbation | null> {
-    const { data, error } = await supabase.rpc("loadq_raffle_probation");
+    const { data, error } = await supabase.rpc("loadq_probation_days");
     if (error || !data) return null;
     const p = data as RaffleProbation;
     return p.in_probation ? p : null;
