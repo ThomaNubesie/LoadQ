@@ -28,6 +28,7 @@ import { supabase } from "@/lib/supabase";
 import { getVehicleImageUrl } from "@/lib/vehicleImage";
 import { SeatStrip, SeatPanel, DepartureReceipt, type CarSeats } from "@/components/Seats";
 import { Departures } from "@/components/Departures";
+import { MeView } from "@/components/MeView";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
 import {
@@ -163,6 +164,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [seats, setSeats] = useState<Map<string, CarSeats>>(new Map());
   const [seatFor, setSeatFor] = useState<Row | null>(null);    // car whose seats are open
   const [findOpen, setFindOpen] = useState(false);              // driver search → profile
+  const [meOpen, setMeOpen] = useState(false);                  // « écrit par » → my profile + history, on top
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
   const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
   const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
@@ -449,13 +451,13 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           <span>{rows.find((r) => r.status === "loading")
             ? <><b style={{ color: C.green }}>{rows.find((r) => r.status === "loading")!.name}</b> en chargement</>
             : "personne en chargement"}</span>
-          <Link href="/sheet/me" title="Mon profil et mon historique"
-            style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 7, textDecoration: "none", color: C.ink2,
+          <span onClick={() => setMeOpen(true)} title="Mon profil et mon historique"
+            style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 7, textDecoration: "none", cursor: "pointer", color: C.ink2,
               border: `1px solid ${C.line}`, borderRadius: 999, padding: "4px 12px 4px 5px", background: C.sheet }}>
             <span style={{ width: 24, height: 24, borderRadius: 12, background: "#FF8A1A", color: "#fff", fontWeight: 800, fontSize: 12.5,
               display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{(me.name ?? "?").slice(0, 1)}</span>
             <span>écrit par <b style={{ color: C.ink }}>{me.name}</b></span>
-          </Link>
+          </span>
           {/* Any driver's profile, without going through a line (2026-12-06). */}
           <span onClick={() => setFindOpen(true)}
             style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
@@ -592,6 +594,10 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       {rollOpen && roll && line && <RollCall zone={line.zone_id} dest={line.destination} state={roll}
         onClose={() => setRollOpen(false)} onChanged={load}
         onDone={(m) => { setRollOpen(false); say(m); load(); }} />}
+      {meOpen && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
+          <MeView onClose={() => setMeOpen(false)} />
+        </div>)}
       {findOpen && <FindDriver C={C} onClose={() => setFindOpen(false)} onPick={(id) => { setFindOpen(false); setProfileFor(id); }} />}
       {profileFor && <DriverProfile driverId={profileFor} onClose={() => setProfileFor(null)} onChanged={() => load()} />}
       {seatFor && (
