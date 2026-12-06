@@ -7,7 +7,7 @@ import { X, ArrowRightLeft } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 type Pal = { ink: string; ink2: string; faint: string; line: string; sheet: string; strip: string; green: string; red: string; amber: string };
-type Target = { entry_id: string; position: number; status: string; driver: string; car: string | null; color: string | null; plate: string | null; free: number };
+type Target = { departed?: boolean; entry_id: string; position: number; status: string; driver: string; car: string | null; color: string | null; plate: string | null; free: number };
 
 const money = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " $";
 const fmtPhone = (p: string | null) => { const d = (p ?? "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : p ?? ""; };
@@ -16,7 +16,7 @@ const PAY: Record<string, string> = { interac: "Interac", cash: "comptant", card
 const DEST: Record<string, string> = { montreal: "Montréal", ottawa: "Ottawa", quebec: "Québec", gatineau: "Gatineau" };
 const ERR: Record<string, string> = {
   not_enough_seats: "Pas assez de places libres dans cette voiture.", other_line: "Seulement vers une voiture de la même ligne.",
-  target_not_on_line: "Cette voiture n'est plus dans la file.", already_departed: "Une des deux voitures est déjà partie.",
+  target_not_on_line: "Cette voiture n'est plus dans la file.", already_departed: "Une des deux voitures est déjà partie.", payout_sent: "Le chauffeur a déjà été payé pour ce départ.",
   forbidden: "Vous n'avez pas le droit de déplacer ce client.", same_car: "Le client est déjà dans cette voiture.",
 };
 
@@ -155,7 +155,7 @@ export function CustomerCard({ seatId, C, onClose, onMoved }: { seatId: string; 
                       border: `1.5px solid ${pick?.entry_id === t.entry_id ? "#FF8A1A" : C.line}`, background: pick?.entry_id === t.entry_id ? "#FFF4EA" : C.sheet }}>
                       <b style={{ width: 30, color: C.ink2 }}>#{t.position}</b>
                       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800 }}>{t.driver}</div>
-                        <div style={{ fontSize: 12.5, color: C.ink2 }}>{[t.car, t.color, t.plate].filter(Boolean).join(" · ")}{t.status === "loading" ? " · en chargement" : ""}</div></div>
+                        <div style={{ fontSize: 12.5, color: C.ink2 }}>{[t.car, t.color, t.plate].filter(Boolean).join(" · ")}{t.status === "loading" ? " · en chargement" : t.departed ? " · déjà parti" : ""}</div></div>
                       <span style={{ fontSize: 12.5, fontWeight: 800, color: C.green }}>{t.free} libre{t.free > 1 ? "s" : ""}</span>
                     </div>))}
                   <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>

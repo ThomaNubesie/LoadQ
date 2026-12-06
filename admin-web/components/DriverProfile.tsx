@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { ask } from "@/components/Ask";
 import { DOC_KINDS, DOC_STATUS_FR, uploadDriverDoc } from "@/components/DriverDocs";
 import { CarPicker, COLOR_EN } from "@/components/CarPicker";
+import { VoyagesView } from "@/components/Voyages";
 
 type Veh = { id: string; make: string | null; model: string | null; year: number | null; color: string | null;
   plate: string | null; seats: number | null; is_active: boolean };
@@ -87,7 +88,22 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   const [adding, setAdding] = useState(false);
   const [nv, setNv] = useState({ make: "", model: "", color: "", plate: "", seats: 7, useNow: true });
   const [vMsg, setVMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  // Voyages open over the profile, inside the sheet (2026-12-06) — no page change.
+  const [voyOpen, setVoyOpen] = useState(false);
   const [ott, setOtt] = useState<{ ottawa: boolean; manual: boolean | null; auto: boolean } | null>(null);
+  // Raffle probation (2026-12-06): any writer sees it; an admin sets the end date or waives it.
+  type Prob = { in_probation: boolean; waived: boolean; shortened: boolean; ends_at: string; days_left: number; days_total: number; signed_up_at: string;
+    days_departed?: number; days_at_lot?: number; days_absent?: number; trips?: number; day_kinds?: string[] };
+  const [prob, setProb] = useState<{ p: Prob | null; edit: boolean } | null>(null);
+  const [probDate, setProbDate] = useState("");
+  const [probMsg, setProbMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  const loadProb = async (action?: string, until?: string) => {
+    const { data } = await supabase.rpc("loadq_sheet_driver_probation", { p_driver: driverId, p_action: action ?? null, p_until: until ?? null });
+    if (!data?.ok) { if (action) setProbMsg({ t: data?.error === "admin_only" ? "Réservé aux admins." : data?.error === "date_required" ? "Choisissez une date." : "Échec.", bad: true }); return; }
+    setProb({ p: data.probation, edit: !!data.can_edit });
+    if (action) setProbMsg({ t: "✓ Enregistré." });
+  };
+  useEffect(() => { loadProb(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [driverId]);
   const [ottMsg, setOttMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [ottBusy, setOttBusy] = useState(false);
   const [vid, setVid] = useState<string | null>(null);
@@ -183,6 +199,12 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
     await load(vid); onChanged();
   };
 
+  if (voyOpen) return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
+      <VoyagesView driverId={driverId} onClose={() => setVoyOpen(false)} />
+    </div>
+  );
+
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(0,0,0,.45)", display: "flex",
       alignItems: "center", justifyContent: "center", padding: 14 }}>
@@ -236,9 +258,69 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
             </div>
             {ottMsg && <div style={{ marginTop: 7, fontSize: 13.5, fontWeight: 700, color: ottMsg.bad ? "#C62828" : "#1F8A4C" }}>{ottMsg.t}</div>}
 
+            {prob?.p && (() => {
+              const p = prob.p; const day = (x: string) => new Date(x).toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long" });
+              const tone = p.in_probation ? "#B4801F" : "#1F8A4C";
+              return (
+                <div style={{ marginTop: 18, border: `1.5px solid ${tone}55`, borderRadius: 12, padding: 12, background: p.in_probation ? "#FDF8EE" : "#F1FAF4" }}>
+                  <div style={{ ...lab, margin: 0, fontSize: 12.5, color: "#15171C" }}>PROBATION — TIRAGE</div>
+                  {(() => {
+                    // Clock pie (2026-12-06): one slice per probation day, clockwise from 12 o'clock, coloured by
+                    // that day — departure / at the lot / absent / today with nothing yet / to come.
+                    const total = Math.max(1, p.days_total), dep = p.days_departed ?? 0, lot = p.days_at_lot ?? 0, abs = p.days_absent ?? 0;
+                    const R = 50, C0 = 52;
+                    const pt = (a: number) => `${C0 + R * Math.sin(a)} ${C0 - R * Math.cos(a)}`;
+                    const signed = new Date(p.signed_up_at).toLocaleString("fr-CA", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+                    const key = (c: string) => <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: c, marginRight: 7, verticalAlign: -1 }} />;
+                    return (
+                      <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginTop: 10, flexWrap: "wrap" }}>
+                        <div style={{ position: "relative", width: 112, height: 112, flex: "none" }}>
+                          <svg width={112} height={112} viewBox="0 0 104 104">
+                            {Array.from({ length: total }, (_, i) => {
+                              const s0 = (i / total) * 2 * Math.PI, s1 = ((i + 1) / total) * 2 * Math.PI;
+                              const KIND: Record<string, string> = { departed: "#FF8A1A", at_lot: "#FFD3A8", absent: "#B9B2A5", today_none: "#C56A08" };
+                              return <path key={i} d={`M ${C0} ${C0} L ${pt(s0)} A ${R} ${R} 0 0 1 ${pt(s1)} Z`}
+                                fill={KIND[(p.day_kinds ?? [])[i]] ?? "#F0EADF"} stroke="#fff" strokeWidth={1.1} />;
+                            })}
+                            <circle cx={C0} cy={C0} r={19} fill="#fff" />
+                          </svg>
+                          <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>
+                            <b style={{ fontSize: 17 }}>{Math.min(total, (p.day_kinds ?? []).length)}</b>
+                            <span style={{ fontSize: 10, color: "#8A909C", fontWeight: 700 }}>/{total}</span>
+                          </div>
+                        </div>
+                        <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+                          <div style={{ fontSize: 15, fontWeight: 800, color: tone }}>
+                            {p.waived ? "Dispensé — peut tirer" : p.in_probation ? `En probation · ${p.days_left} jour${p.days_left > 1 ? "s" : ""} restant${p.days_left > 1 ? "s" : ""}` : "Terminée — peut tirer"}
+                          </div>
+                          <div style={{ fontSize: 13, color: "#59616E", marginTop: 3 }}>Inscrit le <b>{signed}</b></div>
+                          {!p.waived && <div style={{ fontSize: 13, color: "#59616E" }}>Fin {p.shortened ? "fixée au" : "le"} <b>{day(p.ends_at)}</b></div>}
+                          <div style={{ display: "grid", gap: 3, fontSize: 13, color: "#3A4150", marginTop: 8 }}>
+                            <span>{key("#FF8A1A")}<b>{dep} jour{dep > 1 ? "s" : ""} avec départ</b>{p.trips ? ` · ${p.trips} voyage${p.trips > 1 ? "s" : ""}` : ""}</span>
+                            <span>{key("#FFD3A8")}<b>{lot} jour{lot > 1 ? "s" : ""} au lot</b> sans départ</span>
+                            <span>{key("#B9B2A5")}<b>{abs} jour{abs > 1 ? "s" : ""} absent</b></span>
+                            {(p.day_kinds ?? []).slice(-1)[0] === "today_none" && <span>{key("#C56A08")}aujourd&apos;hui — rien encore</span>}
+                            <span>{key("#F0EADF")}{Math.max(0, total - dep - lot - abs)} jours à venir</span>
+                          </div>
+                        </div>
+                      </div>);
+                  })()}
+                  {prob.edit && (
+                    <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
+                      <input type="date" value={probDate} onChange={(e) => setProbDate(e.target.value)} style={{ ...inp, width: 170, padding: "8px 10px", fontSize: 14 }} />
+                      <span onClick={() => loadProb("set_end", probDate)} style={pill("#15171C")}>Finir à cette date</span>
+                      {p.shortened && <span onClick={() => loadProb("default")} style={pill("#59616E")}>1 mois (défaut)</span>}
+                      {p.waived
+                        ? <span onClick={() => loadProb("unwaive")} style={pill("#B4801F")}>Annuler la dispense</span>
+                        : <span onClick={async () => { if (await ask.confirm(`Dispenser ${d?.full_name ?? "ce chauffeur"} de la probation ? Il pourra tirer dès demain matin.`, { ok: "Dispenser" })) loadProb("waive"); }} style={pill("#1F8A4C")}>Dispenser</span>}
+                    </div>)}
+                  {probMsg && <div style={{ marginTop: 7, fontSize: 13.5, fontWeight: 700, color: probMsg.bad ? "#C62828" : "#1F8A4C" }}>{probMsg.t}</div>}
+                </div>);
+            })()}
+
             {full && (
-              <a href={`/sheet/voyages?driver=${driverId}`} style={{ ...pill("#8A5A14"), marginTop: 14, textDecoration: "none" }}>
-                Voyages de ce chauffeur — passagers et colis</a>)}
+              <span onClick={() => setVoyOpen(true)} style={{ ...pill("#8A5A14"), marginTop: 14 }}>
+                Voyages de ce chauffeur — passagers et colis</span>)}
             {ix && (
               <div style={{ marginTop: 18, border: "1.5px solid #D5DAE1", borderRadius: 12, padding: 12 }}>
                 <div style={{ ...lab, margin: 0, fontSize: 12.5, color: "#15171C" }}>INTERAC — OÙ LES PASSAGERS LE PAIENT</div>

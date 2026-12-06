@@ -27,6 +27,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getVehicleImageUrl } from "@/lib/vehicleImage";
 import { SeatStrip, SeatPanel, DepartureReceipt, type CarSeats } from "@/components/Seats";
+import { Departures } from "@/components/Departures";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
 import {
@@ -161,6 +162,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [swapFrom, setSwapFrom] = useState<Row | null>(null);  // first half of a two-tap swap
   const [seats, setSeats] = useState<Map<string, CarSeats>>(new Map());
   const [seatFor, setSeatFor] = useState<Row | null>(null);    // car whose seats are open
+  const [findOpen, setFindOpen] = useState(false);              // driver search → profile
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
   const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
   const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
@@ -272,15 +274,16 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const nextPos = (rows.reduce((m, r) => Math.max(m, r.position), 0) || 0) + 1;
 
   const depart = async (r: Row) => {
-    // Money first. A car with a passenger still owing cannot leave — the database refuses it
-    // anyway, so sending the writer straight to the seats is kinder than an error.
+    // Money first. An unpaid seat may leave once its method (Interac / Comptant) is chosen — the
+    // driver collects on the way (2026-12-06). A seat with no method: open the seats panel.
     const car = seats.get(r.entry_id);
+    const unmarked = car?.seats.filter((s) => s.status !== "paid" && !s.pay_intent).length ?? 0;
+    if (unmarked > 0) { setSeatFor(r); return say(`${unmarked} place(s) sans mode de paiement — choisissez Interac ou Comptant.`, { bad: true }); }
     const owing = car?.seats.filter((s) => s.status !== "paid").length ?? 0;
-    if (owing > 0) { setSeatFor(r); return say(`${owing} place(s) à encaisser avant le départ.`, { bad: true }); }
 
-    if (!await ask.confirm(`Rayer ${r.name} ? Cela le marque comme parti.`)) return;
+    if (!await ask.confirm(`Rayer ${r.name} ? Cela le marque comme parti.${owing ? `\n\n${owing} place(s) non payée(s) — le chauffeur encaisse en route.` : ""}`)) return;
     setBusy(true);
-    const paid = car?.seats.filter((s) => s.status === "paid").length;
+    const paid = car?.seats.length;   // every live seat travels, paid or collected en route
     const { data } = await supabase.rpc("loadq_list_depart",
       paid ? { p_entry: r.entry_id, p_seats: paid } : { p_entry: r.entry_id });
     setBusy(false);
@@ -453,6 +456,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
               display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{(me.name ?? "?").slice(0, 1)}</span>
             <span>écrit par <b style={{ color: C.ink }}>{me.name}</b></span>
           </Link>
+          {/* Any driver's profile, without going through a line (2026-12-06). */}
+          <span onClick={() => setFindOpen(true)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
+              border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
+            <Search size={14} /> Chauffeurs
+          </span>
           {/* Sign out on the shared tablet, so the next writer signs in as themselves. */}
           <span onClick={async () => {
               if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
@@ -565,6 +574,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
         </div>
 
         {line && (
+          <Departures zone={line.zone_id} dest={line.destination} C={C}
+            version={rows.map((r) => r.entry_id).join(",") + "|" + Array.from(seats.values()).map((c) => c.seats.map((s) => s.status).join("")).join("")}
+            onChanged={() => load()} />
+        )}
+
+        {line && (
           <AddRow line={line} nextPos={nextPos} disabled={!online}
             onAdded={(m, bad) => { say(m, { bad }); load(); }}
             onNew={(name) => setNewFor(name)}
@@ -577,6 +592,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       {rollOpen && roll && line && <RollCall zone={line.zone_id} dest={line.destination} state={roll}
         onClose={() => setRollOpen(false)} onChanged={load}
         onDone={(m) => { setRollOpen(false); say(m); load(); }} />}
+      {findOpen && <FindDriver C={C} onClose={() => setFindOpen(false)} onPick={(id) => { setFindOpen(false); setProfileFor(id); }} />}
       {profileFor && <DriverProfile driverId={profileFor} onClose={() => setProfileFor(null)} onChanged={() => load()} />}
       {seatFor && (
         <SeatPanel entryId={seatFor.entry_id} driver={seatFor.name} driverId={seatFor.driver_id} C={C}
@@ -1352,4 +1368,43 @@ function err(code?: string) {
     rejected: "Refusé par le système.",
   };
   return m[code ?? ""] ?? "Une erreur est survenue. Réessayez.";
+}
+
+/* ------------------------ find any driver → their profile ------------------- */
+function FindDriver({ C, onClose, onPick }: { C: ReturnType<typeof useC>; onClose: () => void; onPick: (id: string) => void }) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[]>([]);
+  const [searched, setSearched] = useState(false);
+  const timer = useRef<any>(null);
+  useEffect(() => {
+    if (timer.current) clearTimeout(timer.current);
+    if (q.trim().length < 2) { setHits([]); setSearched(false); return; }
+    timer.current = setTimeout(async () => {
+      const { data } = await supabase.rpc("loadq_search_drivers", { p_q: q.trim(), p_limit: 12 });
+      setHits((data ?? []) as Hit[]); setSearched(true);
+    }, 170);
+  }, [q]);
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(10,12,16,.45)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", paddingTop: "8vh" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: C.sheet, color: C.ink, borderRadius: 16, width: "min(520px, 94vw)", maxHeight: "80vh", overflowY: "auto" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: `1px solid ${C.line}` }}>
+          <Search size={18} style={{ color: C.faint }} />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom, surnom ou plaque du chauffeur"
+            style={{ flex: 1, border: "none", outline: "none", fontSize: 16, background: "transparent", color: C.ink }} />
+          <span onClick={onClose} style={{ cursor: "pointer", color: C.faint }}><X size={20} /></span>
+        </div>
+        {hits.map((h) => (
+          <div key={h.driver_id} onClick={() => onPick(h.driver_id)}
+            style={{ padding: "12px 16px", borderBottom: `1px solid ${C.ruleSoft}`, cursor: "pointer" }}>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>{h.name}
+              {h.blocked && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.red, borderRadius: 5, padding: "2px 7px", marginLeft: 8 }}>BLOQUÉ</span>}</div>
+            <div style={{ fontSize: 13, color: C.ink2, marginTop: 1 }}>
+              {h.car ?? "pas de voiture"}{h.color ? ` · ${h.color}` : ""}{h.matched_alias ? ` · « ${h.matched_alias} »` : ""}{h.on_line ? ` · sur la ligne ${h.on_line}` : ""}
+            </div>
+          </div>))}
+        {searched && hits.length === 0 && <div style={{ padding: 20, textAlign: "center", color: C.faint }}>Aucun chauffeur trouvé.</div>}
+        {!searched && <div style={{ padding: 16, fontSize: 13, color: C.faint }}>Tapez au moins 2 lettres.</div>}
+      </div>
+    </div>
+  );
 }

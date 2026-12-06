@@ -1,0 +1,210 @@
+-- Numbers promised to named drivers for one day (Thomas, 2026-12-06: "assign numbers today. leo 2,
+-- symplice 3, marius 5, harold 6, but should only happen after entering code and tapping draw my number").
+--   * The driver still registers 05:00–06:09 at the lot and draws 06:10–06:55 with the code, like
+--     everyone; at the draw they receive their promised number instead of a random one.
+--   * The number is kept out of the hat only if that driver registered before the hat was sealed.
+--     If they did not register, the number goes back into the hat for everyone (same as reserved #1).
+--   * Late registrants (after the seal) keep the existing rule: next number after the hat, no promise.
+create table if not exists public.loadq_raffle_promised (
+  zone_id text not null,
+  on_date date not null,
+  driver_id uuid not null references public.drivers(id) on delete cascade,
+  number int not null check (number > 0),
+  note text,
+  created_at timestamptz not null default now(),
+  primary key (zone_id, on_date, driver_id),
+  unique (zone_id, on_date, number)
+);
+alter table public.loadq_raffle_promised enable row level security;
+revoke all on public.loadq_raffle_promised from anon, authenticated;
+
+-- Numbers already spoken for in a round: seal-assigned (reserved #1, permanent numbers) + numbers
+-- promised for that day to drivers who registered before the seal.
+create or replace function public.loadq__raffle_held(p_round uuid)
+returns int[] language sql stable security definer set search_path to 'public' as $$
+  select coalesce(array_agg(distinct n), '{}') from (
+    select e.assigned_number n from loadq_raffle_entry e
+     where e.round_id = p_round and e.assigned_number is not null and e.seal_assigned
+    union
+    select p.number from loadq_raffle_round r
+      join loadq_raffle_promised p on p.zone_id = r.zone_id and p.on_date = r.service_date
+      join loadq_raffle_entry e on e.round_id = r.id and e.driver_id = p.driver_id
+     where r.id = p_round and (r.sealed_at is null or e.checked_in_at <= r.sealed_at)) x
+$$;
+revoke all on function public.loadq__raffle_held(uuid) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.loadq_raffle_ticket(p_round uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+declare r public.loadq_raffle_round; pool int; v int; nxt int; pre int[];
+begin
+  select * into r from public.loadq_raffle_round where id = p_round;
+  if not found then return null; end if;
+  pool := coalesce(r.hat_size, 20);
+  pre := public.loadq__raffle_held(p_round);   -- 2026-12-06: + numbers promised for the day
+  for v in select i from (
+              select i from generate_series(1, pool + coalesce(array_length(pre,1),0)) i
+               where not (i = any(pre)) order by i
+               limit greatest(pool - coalesce(array_length(pre,1),0), 0)) c
+            order by encode(extensions.digest(r.seed_reveal || ':' || i::text, 'sha256'), 'hex')
+  loop
+    if not exists (select 1 from public.loadq_raffle_entry e where e.round_id = p_round and e.assigned_number = v) then
+      return v;
+    end if;
+  end loop;
+  select coalesce(max(assigned_number), pool) + 1 into nxt from public.loadq_raffle_entry where round_id = p_round;
+  return nxt;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.loadq_raffle_late_number(p_round uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare r public.loadq_raffle_round; pre int[]; k int; top int; n int;
+begin
+  select * into r from public.loadq_raffle_round where id = p_round;
+  pre := public.loadq__raffle_held(p_round);   -- 2026-12-06: + numbers promised for the day
+  k := coalesce(array_length(pre,1),0);
+  select coalesce(max(i),0) into top from (
+     select i from generate_series(1, coalesce(r.hat_size,0) + k) i
+      where not (i = any(pre)) order by i limit greatest(coalesce(r.hat_size,0) - k, 0)) h;
+  n := top + 1;
+  while exists (select 1 from public.loadq_raffle_entry e where e.round_id = p_round and e.assigned_number = n) loop
+    n := n + 1;
+  end loop;
+  return n;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.loadq__raffle_enter_core(p_zone text, p_lat double precision, p_lng double precision, p_accuracy double precision, p_code text, p_device text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+
+declare geo jsonb; uid uuid := auth.uid(); c public.loadq_raffle_config; r public.loadq_raffle_round;
+        veh record; dist double precision; k text; rid uuid; new_id uuid; ticket int; phase text;
+        mine public.loadq_raffle_entry; admin boolean; svc date; opens timestamptz;
+        fx_num int; fx_any boolean; late_no int;
+begin
+  if uid is null then return jsonb_build_object('error','auth_required'); end if;
+  select * into c from public.loadq_raffle_config where zone_id = p_zone and enabled;
+  if not found then return jsonb_build_object('error','not_open'); end if;
+  admin := public.loadq_raffle_is_admin(p_zone);
+  -- A permanent number (loadq_raffle_fixed_number) may also waive the geofence.
+  select f.number, f.anywhere into fx_num, fx_any from public.loadq_raffle_fixed_number f
+   where f.zone_id = p_zone and f.driver_id = uid;
+
+  rid := public.loadq_raffle_ensure_round(p_zone);
+  if rid is not null then perform public.loadq_raffle_tick(rid); end if;
+  phase := public.loadq_raffle_phase_for(rid, uid, admin);
+
+  if phase not in ('checkin','draw') then
+    if admin and phase <> 'sealing' then
+      return jsonb_build_object('ok',true,'test',true,'registered',false,
+        'provisional_position', (1 + floor(random()*9))::int,
+        'note','Test tap — not registered (check-in 05:00–06:01, draw 06:02–07:00).');
+    end if;
+    return jsonb_build_object('error', case phase when 'sealing' then 'draw_not_open'
+                                                  when 'closed'  then 'window_closed'
+                                                  else 'not_open' end);
+  end if;
+
+  select * into r from public.loadq_raffle_round where id = rid for update;
+  select * into mine from public.loadq_raffle_entry where round_id = r.id and driver_id = uid;
+
+  if phase = 'checkin' then
+    if mine.id is not null then return jsonb_build_object('error','already_checked_in'); end if;
+    if not public.loadq_raffle_eligible(uid) then return jsonb_build_object('error','not_eligible'); end if;
+    if c.test_mode and not (uid = any(c.allowed_driver_ids)) then return jsonb_build_object('error','not_eligible'); end if;
+    select v.id, v.seats into veh from public.vehicles v where v.driver_id = uid and v.is_active order by v.id limit 1;
+    if veh.id is null then return jsonb_build_object('error','no_vehicle'); end if;
+    if c.require_geofence and not coalesce(fx_any, false) then
+      geo := public.loadq_raffle_where(uid, p_zone, p_lat, p_lng, p_accuracy);
+      if not coalesce((geo->>'ok')::boolean, false) then return geo - 'ok'; end if;
+    end if;
+    if c.one_checkin_per_device and p_device is not null
+       and exists(select 1 from public.loadq_raffle_entry e where e.round_id = r.id and e.device_id = p_device and e.driver_id <> uid) then
+      return jsonb_build_object('error','duplicate_device');
+    end if;
+    k := encode(extensions.digest(r.seed_reveal || uid::text, 'sha256'),'hex');
+    insert into public.loadq_raffle_entry(round_id, driver_id, vehicle_id, raffle_key, device_id,
+          geo_lat, geo_lng, geo_accuracy_m, geo_ok, code_ok, status)
+    values (r.id, uid, veh.id, k, p_device, p_lat, p_lng, p_accuracy, true, false, 'checked_in')
+    on conflict (round_id, driver_id) do nothing returning id into new_id;
+    if new_id is null then return jsonb_build_object('error','already_checked_in'); end if;
+    -- Registered after the hat was sealed: no draw. They take their permanent number if it
+    -- is free, else the next number after the hat, in the order they register.
+    if r.sealed_at is not null then
+      late_no := case when fx_num is not null
+                       and not exists (select 1 from public.loadq_raffle_entry x where x.round_id = r.id and x.assigned_number = fx_num)
+                      then fx_num else public.loadq_raffle_late_number(r.id) end;
+      update public.loadq_raffle_entry
+         set assigned_number = late_no, drawn_at = now(), code_ok = true, status = 'drawn'
+       where id = new_id;
+      if not c.test_mode then
+        perform set_config('loadq.raffle_insert', '1', true);
+        delete from public.queue_entries where driver_id = uid and status <> 'ended';
+        insert into public.queue_entries(zone_id, driver_id, vehicle_id, position, status,
+              destination_region, seats_boarded, seats_locked, seat_states, joined_at)
+        values (r.zone_id, uid, veh.id, late_no, 'waiting', r.destination_region, 0, 0, '[]'::jsonb, now());
+      end if;
+      return jsonb_build_object('ok',true,'registered',true,'checked_in',true,'entry_id',new_id,
+        'late',true,'assigned_number',late_no,'provisional_position',late_no,'final',true,
+        'note','Inscrit après le tirage au sort : vous êtes le #'||late_no||' dans la file. / Registered after the hat was sealed: you are #'||late_no||' on the line.');
+    end if;
+    return jsonb_build_object('ok',true,'registered',true,'checked_in',true,'entry_id',new_id,
+      'provisional_position', null,
+      'entrant_count',(select count(*) from public.loadq_raffle_entry where round_id = r.id),
+      'note','Checked in. The draw opens at '||to_char(r.draw_opens_at at time zone c.timezone,'HH24:MI')||' — come back and draw your number with the code of the day.');
+  end if;
+
+  if mine.id is null then return jsonb_build_object('error','not_checked_in'); end if;
+  -- Still at the lot? Check-in proved arrival; this proves you did not drive off and
+  -- draw on a code someone texted you. (A simulation on 2026-11-19 drew successfully
+  -- from 55 km away because this check was missing.)
+  if c.require_geofence and not coalesce(fx_any, false) then
+    geo := public.loadq_raffle_where(uid, p_zone, p_lat, p_lng, p_accuracy);
+    if not coalesce((geo->>'ok')::boolean, false) then return geo - 'ok'; end if;
+  end if;
+  if mine.assigned_number is not null then return jsonb_build_object('error','already_raffled','assigned_number',mine.assigned_number); end if;
+  if c.require_code and not (p_code is not null and btrim(p_code) = r.code) then return jsonb_build_object('error','bad_code'); end if;
+
+  -- 2026-12-06: a number promised to this driver for today is theirs — but only now, after the
+  -- code and the tap on "Tirer mon numéro", like everyone else's draw.
+  select p.number into ticket from public.loadq_raffle_promised p
+   where p.zone_id = p_zone and p.on_date = r.service_date and p.driver_id = uid
+     and not exists (select 1 from public.loadq_raffle_entry x where x.round_id = r.id and x.assigned_number = p.number);
+  if ticket is null then ticket := public.loadq_raffle_ticket(r.id); end if;
+  update public.loadq_raffle_entry
+     set assigned_number = ticket, drawn_at = now(), code_ok = true, status = 'drawn'
+   where id = mine.id;
+
+  if not c.test_mode then
+    perform set_config('loadq.raffle_insert', '1', true);
+    delete from public.queue_entries where driver_id = uid and status <> 'ended';
+    insert into public.queue_entries(zone_id, driver_id, vehicle_id, position, status,
+          destination_region, seats_boarded, seats_locked, seat_states, joined_at)
+    values (r.zone_id, uid, mine.vehicle_id, ticket, 'waiting', r.destination_region, 0, 0, '[]'::jsonb, now());
+    -- No loading during the draw: everyone waits; finalize at 07:00 starts the lowest number.
+  end if;
+
+  return jsonb_build_object('ok',true,'registered',true,'entry_id',mine.id,
+    'provisional_position',ticket, 'assigned_number',ticket,'final',true,
+    'entrant_count',(select count(*) from public.loadq_raffle_entry where round_id = r.id and assigned_number is not null),
+    'note','Your number is '||ticket||' — you are #'||ticket||' on the line.');
+end 
+$function$;
+
+-- Sunday 2026-12-06 at Universal Grocery (Thomas).
+insert into public.loadq_raffle_promised (zone_id, on_date, driver_id, number, note) values
+  ('ottawa-universal-grocery', '2026-12-06', '7e707b88-2ac9-4479-8e31-36ae4b48a658', 2, 'Jospin Leo'),
+  ('ottawa-universal-grocery', '2026-12-06', '39f791dc-c577-4eea-84ec-85239e022204', 3, 'Symplice Mekam'),
+  ('ottawa-universal-grocery', '2026-12-06', 'b874221c-d23b-4f60-96c5-0887a95e9e09', 5, 'Marius Talom Serge'),
+  ('ottawa-universal-grocery', '2026-12-06', '5bac3e96-f3c5-4fb5-81a6-1b1b5e9c1f8a', 6, 'Harold F')
+on conflict do nothing;

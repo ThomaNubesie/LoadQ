@@ -3,9 +3,10 @@ import { CustomerCard } from "@/components/CustomerCard";
 import { Wordmark } from "@/components/Brand";
 // LoadQ — seats and money, on the sheet.
 //
-// A car on LoadQ cannot leave with an unpaid passenger. That rule lives in the database
-// (loadq_list_depart refuses with `unpaid_seats`), so this file cannot weaken it — the worst
-// a bug here can do is show the wrong thing, not let a car go owing.
+// A car may leave with an unpaid passenger only once that passenger's payment method is chosen
+// (Interac or Comptant) — the driver collects on the way (Thomas, 2026-12-06). That rule lives in
+// the database (loadq_list_depart refuses with `unmarked_seats`), so this file cannot weaken it.
+// Who still owes after departure is on the sheet's « Départs » list and in the driver's app.
 //
 // Two facts drive the whole design:
 //   · the $5 comes OUT of the $30, so a seat pays the driver $25 and never $35;
@@ -251,16 +252,27 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (!d?.ok) say(errText(d?.error), true);
   };
 
+  // Choose Interac / Comptant for a seat that has no method yet (older seats, app bookings).
+  const setIntent = async (s: Seat, m: "interac" | "cash") => {
+    const d = await run(() => supabase.rpc("loadq_seat_set_intent", { p_ids: [s.id], p_intent: m }).then((r) => r.data));
+    if (!d?.ok) say(errText(d?.error), true);
+  };
+
   const depart = async () => {
-    const paid = car?.seats.filter((s) => s.status === "paid").length ?? 0;
-    if (!await ask.confirm(`Faire partir ${driver} avec ${paid} place(s) payée(s) ?\nLe montant sera figé et ne changera plus.`)) return;
+    const live = car?.seats.length ?? 0;
+    const due = car?.seats.filter((s) => s.status !== "paid") ?? [];
+    const dueTxt = due.length
+      ? `\n\n${due.length} place(s) non payée(s) — le chauffeur encaisse en route :\n` +
+        due.map((s) => `· ${s.name ?? "place " + s.seat_no} — ${s.pay_intent === "interac" ? "Interac" : "comptant"} ${money(s.fare_cents)}`).join("\n")
+      : "";
+    if (!await ask.confirm(`Faire partir ${driver} avec ${live} place(s) ?${dueTxt}\n\nOn peut encore marquer payé / non payé ou déplacer un client après le départ (liste « Départs »).`)) return;
     setBusy(true);
-    const { data } = await supabase.rpc("loadq_list_depart", { p_entry: entryId, p_seats: paid });
+    const { data } = await supabase.rpc("loadq_list_depart", { p_entry: entryId, p_seats: live });
     setBusy(false);
     if (!data?.ok) {
       await load();
-      return say(data?.error === "unpaid_seats"
-        ? "Des places ne sont pas encaissées — encaissez-les ou libérez-les."
+      return say(data?.error === "unmarked_seats"
+        ? "Choisissez Interac ou Comptant pour chaque place non payée (ou libérez-la)."
         : errText(data?.error), true);
     }
     onDeparted(data.receipt);
@@ -269,6 +281,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const seats = car?.seats ?? [];
   const byNo = new Map(seats.map((s) => [s.seat_no, s]));
   const owing = seats.filter((s) => s.status !== "paid");
+  const unmarked = owing.filter((s) => !s.pay_intent);
   const paid = seats.filter((s) => s.status === "paid");
   const gross = paid.reduce((n, s) => n + s.fare_cents, 0);
   const toDriver = gross - paid.length * fee;
@@ -399,6 +412,10 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     <Mini C={C} label="Interac reçu" title="Marquer payé : virement Interac reçu (sans la référence)" onClick={() => markPaid(s, "interac")}><Smartphone size={15} /></Mini>
                     {s.phone && <Mini C={C} label="Renvoyer texto" title="Renvoyer la carte Interac par texto au passager" onClick={() => sendInterac(s.id, s.phone!)}><MessageSquare size={15} /></Mini>}
                     <Mini C={C} label="Comptant" title="Payé comptant (reçu par l'écrivain)" onClick={() => markCash(s)}><Banknote size={15} /></Mini>
+                    {!s.pay_intent && <>
+                      <Mini C={C} label="→ Interac" title="Paiement prévu : Interac (le chauffeur encaisse en route)" onClick={() => setIntent(s, "interac")}><Smartphone size={15} /></Mini>
+                      <Mini C={C} label="→ Comptant" title="Paiement prévu : comptant (le chauffeur encaisse en route)" onClick={() => setIntent(s, "cash")}><Banknote size={15} /></Mini>
+                    </>}
                     <Mini C={C} label="Libérer" title="Libérer la place" danger onClick={() => release(s)}><Trash2 size={15} /></Mini>
                   </div>
                 )}
@@ -443,15 +460,19 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
         </div>
 
         <div style={{ padding: "13px 18px", borderTop: `1px solid ${C.line}` }}>
-          {owing.length > 0 && (
+          {unmarked.length > 0 ? (
+            <div style={{ fontSize: 12.5, color: C.red, fontWeight: 700, marginBottom: 9 }}>
+              {unmarked.length} place(s) sans mode de paiement — choisissez Interac ou Comptant pour partir.
+            </div>
+          ) : owing.length > 0 && (
             <div style={{ fontSize: 12.5, color: C.amber, fontWeight: 700, marginBottom: 9 }}>
-              {owing.length} place(s) non encaissée(s) — la voiture ne peut pas partir.
+              {owing.length} place(s) à encaisser en route ({money(owing.reduce((n, s) => n + s.fare_cents, 0))}) — la voiture peut partir.
             </div>
           )}
-          <button disabled={busy || owing.length > 0 || paid.length === 0} onClick={depart}
+          <button disabled={busy || unmarked.length > 0 || seats.length === 0} onClick={depart}
             style={{ ...btn(C, "dark"), width: "100%", padding: "13px 0", fontSize: 15,
-              opacity: busy || owing.length > 0 || paid.length === 0 ? .4 : 1 }}>
-            Partir — figer {money(gross)}
+              opacity: busy || unmarked.length > 0 || seats.length === 0 ? .4 : 1 }}>
+            Partir — {money(gross)} payé{owing.length ? ` · ${money(owing.reduce((n, s) => n + s.fare_cents, 0))} en route` : ""}
           </button>
         </div>
 
@@ -664,7 +685,7 @@ const btn = (C: Pal, k: "dark" | "ghost") => ({
 const fmt = (s?: string) => s ? new Date(s).toLocaleString("fr-CA", { dateStyle: "medium", timeStyle: "short" }) : "—";
 
 // The database speaks in codes so it can be checked; the sheet speaks to a person.
-function errText(e?: string) {
+export function errText(e?: string) {
   return ({
     seat_taken: "Cette place est déjà prise.",
     seat_is_paid: "Une place payée ne se libère pas — il faut un remboursement.",
@@ -676,6 +697,11 @@ function errText(e?: string) {
     no_vehicle_on_entry: "Ce chauffeur n'a pas de véhicule sur la feuille.",
     seat_out_of_range: "Cette voiture n'a pas autant de places.",
     unpaid_seats: "Des places ne sont pas encaissées.",
+    unmarked_seats: "Choisissez Interac ou Comptant pour chaque place non payée.",
+    use_refund: "Payé par carte ou crédit — passez par un remboursement.",
+    payout_sent: "Le chauffeur a déjà été payé pour ce départ — plus de changement possible.",
+    target_not_on_line: "Cette voiture n'est plus sur la ligne.",
+    released: "Cette place a été libérée.",
     forbidden: "Ce compte ne peut pas écrire cette feuille.",
     not_a_list_writer: "Ce compte ne peut pas écrire cette feuille.",
   } as Record<string, string>)[e ?? ""] ?? (e ?? "erreur");
