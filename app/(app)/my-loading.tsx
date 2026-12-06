@@ -11,7 +11,7 @@ import { MessagesAPI } from "../../services/messages";
 import UserActionMenu from "../../components/UserActionMenu";
 import { useStrings } from "../../hooks/useStrings";
 import { Colors } from "../../constants/colors";
-import { QueueEntry, SeatStatus } from "../../constants/types";
+import { QueueEntry, SeatStatus , passengerSeats } from "../../constants/types";
 import SeatSvg from "../../components/SeatSvg";
 import BottomNav from "../../components/BottomNav";
 import KolisParcels from "../../components/KolisParcels";
@@ -47,7 +47,9 @@ function normalizeSeatStates(raw: unknown, count: number): SeatStatus[] {
 }
 
 function seatCountFor(entry: QueueEntry | null): number {
-  return Math.max((entry?.vehicle?.seats || 4) - 1, 1); // exclude driver
+  // Driver excluded, and cut to the entry's seat_cap. Without the cap an urgence
+  // driver was shown his full car and could board more than the 3 he was granted.
+  return passengerSeats(entry);
 }
 
 export default function MyLoadingScreen() {

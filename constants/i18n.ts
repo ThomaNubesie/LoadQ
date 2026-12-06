@@ -953,8 +953,21 @@ export const STRINGS = {
     bgLocBody:           "LoadQ collects your location in the background — even when the app is closed or not in use — to keep your place in the loading queue and to detect when you leave the loading zone. This happens only while you hold a spot in a queue, and an ongoing notification is shown.",
     bgLocContinue:       "Continue",
     bgLocNotNow:         "Not now",
+    // Urgence — granted at the tablet: front of the line, departs with 3 aboard.
+    // Limits (loadq_urgence_allowance): 1 per week, 2 per month.
+    urgenceBadge:             "URGENCE · 3 SEATS",
+    urgenceLeft:              "{n} urgence left",
+    urgenceLeftPlural:        "{n} urgences left",
+    urgenceNone:              "No urgence left",
+    urgenceNextAt:            "next {date}",
     // Morning raffle
     raffleTitle:              "Morning Raffle",
+    // 1-month signup probation before a driver can raffle (home-screen countdown)
+    probDays:                 "days",
+    probDay:                  "day",
+    probUnlock:               "You'll be able to draw a number",
+    probDayOf:                "Day {n} of {total}",
+    probOpens:                "Opens {date}",
     raffleYourNumberShort:    "Your raffle number: {n}",
     raffleOpenTap:            "Raffle open — tap to get your number",
     raffleTest:               "Test the morning raffle",
@@ -2003,8 +2016,21 @@ export const STRINGS = {
     bgLocBody:           "LoadQ recueille votre position en arrière-plan — même lorsque l’application est fermée ou non utilisée — afin de conserver votre place dans la file de chargement et de détecter lorsque vous quittez la zone de chargement. Cela se produit uniquement lorsque vous occupez une place dans une file, et une notification persistante est affichée.",
     bgLocContinue:       "Continuer",
     bgLocNotNow:         "Plus tard",
+    // Urgence — accordée à la tablette : en tête, part avec 3 passagers.
+    // Limites (loadq_urgence_allowance) : 1 par semaine, 2 par mois.
+    urgenceBadge:             "URGENCE · 3 PLACES",
+    urgenceLeft:              "{n} urgence restante",
+    urgenceLeftPlural:        "{n} urgences restantes",
+    urgenceNone:              "Aucune urgence restante",
+    urgenceNextAt:            "prochaine {date}",
     // Tirage du matin
     raffleTitle:              "Tirage du matin",
+    // Période d'essai d'un mois avant de pouvoir tirer (compte à rebours, écran d'accueil)
+    probDays:                 "jours",
+    probDay:                  "jour",
+    probUnlock:               "Vous pourrez tirer un numéro",
+    probDayOf:                "Jour {n} sur {total}",
+    probOpens:                "Ouvre le {date}",
     raffleYourNumberShort:    "Votre numéro de tirage : {n}",
     raffleOpenTap:            "Tirage ouvert — touchez pour obtenir votre numéro",
     raffleTest:               "Tester le tirage du matin",

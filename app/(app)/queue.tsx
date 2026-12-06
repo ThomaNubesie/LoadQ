@@ -11,11 +11,16 @@ import { DriversAPI } from "../../services/drivers";
 import { PickupAPI, type FeederRun } from "../../services/pickup";
 import { useStrings } from "../../hooks/useStrings";
 import { Colors } from "../../constants/colors";
-import { QueueEntry, Vehicle } from "../../constants/types";
+
+// The tablet paints an urgence in its own red (#B4431F in the sheet palette),
+// which reads orange. Same colour here so one symbol means one thing on both boards.
+const URGENCE = "#B4431F";
+import { QueueEntry, Vehicle, passengerSeats } from "../../constants/types";
 import SeatSvg from "../../components/SeatSvg";
 import BottomNav from "../../components/BottomNav";
 import KolisParcels from "../../components/KolisParcels";
 import RaffleBanner from "../../components/RaffleBanner";
+import { UrgenceAPI, UrgenceMe } from "../../services/urgence";
 import ParkingButton from "../../components/ParkingButton";
 import ZoneMap from "../../components/ZoneMap";
 import { loadingState, formatRemaining, isWithinHours, nextRegistrationOpen } from "../../utils/loadingTimer";
@@ -30,7 +35,7 @@ import { useDestinations } from "../../hooks/useDestinations";
 import { useFocusAndForeground } from "../../hooks/useFocusAndForeground";
 import { getVehicleImageUrl } from "../../utils/vehicleImage";
 import { getPricePerSeat, getDestinationsFrom, getRegionName } from "../../constants/pricing";
-import { ArrowRight, X, MapPin, CircleUserRound, MessageSquare, CarFront, Timer, DoorOpen, Star, Phone, Pencil, Moon, BarChart3 } from "lucide-react-native";
+import { ArrowRight, X, MapPin, CircleUserRound, MessageSquare, CarFront, Timer, DoorOpen, Star, Phone, Pencil, Moon, BarChart3, Siren, } from "lucide-react-native";
 
 export default function QueueScreen() {
   const router = useRouter();
@@ -42,6 +47,7 @@ export default function QueueScreen() {
 
   const [entries,      setEntries]      = useState<QueueEntry[]>([]);
   const [loading,      setLoading]      = useState(true);
+  const [urgence,      setUrgence]      = useState<UrgenceMe | null>(null);
   const [refreshing,   setRefreshing]   = useState(false);
   const [myId,         setMyId]         = useState<string|null>(null);
   const [myVehicle,    setMyVehicle]    = useState<Vehicle|null>(null);
@@ -226,6 +232,8 @@ export default function QueueScreen() {
   const load = useCallback(async (isRefresh = false, silent = false) => {
     if (isRefresh) setRefreshing(true);
     else if (!silent || !loadedOnceRef.current) setLoading(true);
+    // Allowance is cheap and independent of the queue read — never let it block.
+    UrgenceAPI.me().then(setUrgence).catch(() => {});
     // Single top-level timeout covers permission + location read so
     // neither call can hang this screen on weird Android states.
     const loc = await tryGetUserLocation(8000);
@@ -530,7 +538,8 @@ export default function QueueScreen() {
   const renderEntry = (entry: QueueEntry, idx: number) => {
     const vehicle  = entry.vehicle;
     const totalSeats = vehicle?.seats || 4;
-    const seats      = Math.max(totalSeats - 1, 1); // exclude driver
+    // Driver excluded, and cut to the entry's seat_cap — an urgence departs with 3.
+    const seats      = passengerSeats(entry);
     const boarded  = entry.seats_boarded || 0;
     const isMe     = entry.driver_id === myId;
     const sc       = statusColor(entry.status);
@@ -597,7 +606,16 @@ export default function QueueScreen() {
             )}
           </TouchableOpacity>
           <View style={s.info}>
-            <Text style={s.name}>{entry.driver?.full_name || t.driverLabel}{isMe ? ` ${t.youSuffix}` : ""}{(entry as any).note ? ` (${(entry as any).note})` : ""}</Text>
+            <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
+              <Text style={s.name} numberOfLines={1}>{entry.driver?.full_name || t.driverLabel}{isMe ? ` ${t.youSuffix}` : ""}{(entry as any).note ? ` (${(entry as any).note})` : ""}</Text>
+              {/* Urgence: the same siren the tablet shows, so the two boards read alike */}
+              {entry.urgence_id && !isEnded ? (
+                <View style={s.urgenceBadge}>
+                  <Siren size={11} color="#fff" strokeWidth={2.4} />
+                  <Text style={s.urgenceBadgeText}>{t.urgenceBadge}</Text>
+                </View>
+              ) : null}
+            </View>
             <Text style={s.vehicleName}>{vehicle ? `${vehicle.year ? vehicle.year + " " : ""}${vehicle.make} ${vehicle.model}${vehicle.color ? " · " + vehicle.color : ""}` : t.vehicleFallback}</Text>
             {!isEnded && (
               <>
@@ -782,6 +800,21 @@ export default function QueueScreen() {
             <Text style={{ color: Colors.t2, fontSize: 11.5, fontWeight: "700", marginTop: 3 }}>
               {new Date().toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { weekday: "long", month: "long", day: "numeric" })}
             </Text>
+          )}
+          {/* How many urgences this driver has left (1/week, 2/month). Shown even at
+              zero — that is when it answers the argument at the lot. */}
+          {urgence && urgence.left !== null && (
+            <View style={s.urgenceChip}>
+              <Siren size={11} color={URGENCE} strokeWidth={2.4} />
+              <Text style={s.urgenceChipText}>
+                {urgence.left === 0 ? t.urgenceNone
+                  : t(urgence.left === 1 ? "urgenceLeft" : "urgenceLeftPlural", { n: urgence.left })}
+                {urgence.left === 0 && urgence.next_ok_at
+                  ? ` · ${t("urgenceNextAt", { date: new Date(urgence.next_ok_at)
+                      .toLocaleDateString(lang === "fr" ? "fr-CA" : "en-CA", { weekday: "long" }) })}`
+                  : ""}
+              </Text>
+            </View>
           )}
         </View>
         <TouchableOpacity
@@ -1410,7 +1443,15 @@ const s = StyleSheet.create({
   rowAvatar:          { width:34, height:34, borderRadius:17, backgroundColor:Colors.cardAlt },
   rowAvatarFallback:  { alignItems:"center", justifyContent:"center", borderWidth:1 },
   info:               { flex:1, minWidth:0 },
-  name:               { fontSize:12, fontWeight:"600", color:Colors.t1 },
+  name:               { fontSize:12, fontWeight:"600", color:Colors.t1, flexShrink:1 },
+  // Urgence — the tablet's badge, rebuilt to the app's scale
+  urgenceBadge:       { flexDirection:"row", alignItems:"center", gap:3, backgroundColor:URGENCE,
+                        borderRadius:5, paddingHorizontal:5, paddingVertical:2 },
+  urgenceBadgeText:   { fontSize:8.5, fontWeight:"800", color:"#fff", letterSpacing:0.2 },
+  urgenceChip:        { flexDirection:"row", alignItems:"center", gap:4, alignSelf:"flex-start",
+                        backgroundColor:URGENCE+"18", borderRadius:7, paddingHorizontal:7,
+                        paddingVertical:3, marginTop:5 },
+  urgenceChipText:    { fontSize:10.5, fontWeight:"800", color:URGENCE },
   vehicleName:        { fontSize:10, color:Colors.t3, marginTop:1 },
   miniSeats:          { flexDirection:"row", flexWrap:"wrap", gap:2, marginTop:4 },
   statusText:         { fontSize:10, marginTop:3 },

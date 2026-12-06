@@ -123,7 +123,29 @@ export type RaffleAdminCtx = {
 };
 export type RaffleActionResult = { ok?: boolean; error?: string; expected_len?: number; [k: string]: any };
 
+// 1-month signup probation. A new driver can't raffle until it elapses; the home
+// screen draws a countdown in the raffle's place. Server side: loadq_raffle_probation
+// (migration loadq_raffle_probation) + the waiver column (loadq_probation_waiver).
+export type RaffleProbation = {
+  driver_id: string;
+  signed_up_at: string;
+  ends_at: string;
+  days_total: number;
+  days_left: number;
+  in_probation: boolean;
+  waived: boolean;
+  verified: boolean;
+};
+
 export const RaffleAPI = {
+  // null = past probation, waived, or no driver row — nothing to draw either way.
+  async probation(): Promise<RaffleProbation | null> {
+    const { data, error } = await supabase.rpc("loadq_raffle_probation");
+    if (error || !data) return null;
+    const p = data as RaffleProbation;
+    return p.in_probation ? p : null;
+  },
+
   async status(zone: string = RAFFLE_ZONE): Promise<RaffleStatus> {
     // 2026-12-05: never wait forever on a weak signal at the lot.
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
