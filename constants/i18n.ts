@@ -962,10 +962,7 @@ export const STRINGS = {
     urgenceNextAt:            "next {date}",
     // Morning raffle
     raffleTitle:              "Morning Raffle",
-    // 1-month signup probation before a driver can raffle (home-screen countdown)
-    probDays:                 "days",
-    probDay:                  "day",
-    probUnlock:               "You'll be able to draw a number",
+    // 1-month signup probation before a driver can raffle (home-screen pie)
     probDayOf:                "Day {n} of {total}",
     probOpens:                "Opens {date}",
     probDeparted:             "{n} days with a departure",
@@ -2031,10 +2028,7 @@ export const STRINGS = {
     urgenceNextAt:            "prochaine {date}",
     // Tirage du matin
     raffleTitle:              "Tirage du matin",
-    // Période d'essai d'un mois avant de pouvoir tirer (compte à rebours, écran d'accueil)
-    probDays:                 "jours",
-    probDay:                  "jour",
-    probUnlock:               "Vous pourrez tirer un numéro",
+    // Période d'essai d'un mois avant de pouvoir tirer (camembert, écran d'accueil)
     probDayOf:                "Jour {n} sur {total}",
     probOpens:                "Ouvre le {date}",
     probDeparted:             "{n} jours avec départ",

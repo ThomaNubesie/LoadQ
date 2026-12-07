@@ -5,9 +5,10 @@ import { Colors } from "../constants/colors";
 import { RaffleAPI, RaffleProbation } from "../services/raffle";
 import { useStrings } from "../hooks/useStrings";
 
-// Countdown that stands in for the raffle while a new driver serves their
-// one-month probation (drivers.created_at + 1 month, waivable per driver —
-// see migrations loadq_raffle_probation / loadq_probation_waiver).
+// Stands in for the raffle while a new driver serves their one-month probation
+// (drivers.created_at + 1 month, or drivers.probation_ends_at, waivable per
+// driver — see migrations loadq_raffle_probation / loadq_probation_waiver /
+// loadq_probation_end_override).
 //
 // Renders NOTHING once probation is over or waived: RaffleAPI.probation()
 // returns null, and the real <RaffleBanner/> takes over on its own. Self
@@ -85,7 +86,7 @@ export default function ProbationCard() {
               <Dot c={Colors.accentWarmText} /><Text style={{ fontSize: 12, color: Colors.t2 }}>{t.probToday}</Text>
             </View>)}
         </View>
-        {/* Date line in the styling of option 1: progress on the left, open date right */}
+        {/* Progress on the left, days remaining on the right */}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: Colors.accentWarmText }}>
             {t("probDayOf", { n: served, total })}
