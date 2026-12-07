@@ -29,12 +29,13 @@ import { getVehicleImageUrl } from "@/lib/vehicleImage";
 import { SeatStrip, SeatPanel, DepartureReceipt, type CarSeats } from "@/components/Seats";
 import { Departures } from "@/components/Departures";
 import { MeView } from "@/components/MeView";
+import { LoadingStats } from "@/components/LoadingStats";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
 import {
   Search, X, ArrowLeftRight, ArrowUpDown, Undo2, LogOut, RefreshCw, KeyRound,
   UserPlus, ShieldAlert, WifiOff, Camera, Check, Sun, SunMoon, Moon,
-  UserRound, Phone, UserX, UserCheck, CreditCard, Siren,
+  UserRound, Phone, UserX, UserCheck, CreditCard, Siren, BarChart3,
 } from "lucide-react";
 
 // Three themes, chosen on the tablet and remembered there. A parking lot at
@@ -165,6 +166,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [seatFor, setSeatFor] = useState<Row | null>(null);    // car whose seats are open
   const [findOpen, setFindOpen] = useState(false);              // driver search → profile
   const [meOpen, setMeOpen] = useState(false);                  // « écrit par » → my profile + history, on top
+  const [statsOpen, setStatsOpen] = useState(false);            // admins: loading-time analysis for this lot
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
   const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
   const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
@@ -464,6 +466,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
               border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
             <Search size={14} /> Chauffeurs
           </span>
+          {me?.is_admin && line && (
+            <span onClick={() => setStatsOpen(true)} title="Temps de chargement — jour, matin / après-midi, heure"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
+                border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
+              <BarChart3 size={14} /> Analyse
+            </span>)}
           {/* Sign out on the shared tablet, so the next writer signs in as themselves. */}
           <span onClick={async () => {
               if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
@@ -594,6 +602,10 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       {rollOpen && roll && line && <RollCall zone={line.zone_id} dest={line.destination} state={roll}
         onClose={() => setRollOpen(false)} onChanged={load}
         onDone={(m) => { setRollOpen(false); say(m); load(); }} />}
+      {statsOpen && line && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
+          <LoadingStats zone={line.zone_id} onClose={() => setStatsOpen(false)} />
+        </div>)}
       {meOpen && (
         <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
           <MeView onClose={() => setMeOpen(false)} />
