@@ -18,8 +18,11 @@ const ink = (m: number) => (binOf(m) >= 3 ? "#fff" : INK);
 const avg = (a: number[]) => (a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : null);
 const fmt = (m: number | null) => (m == null ? "—" : m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`);
 const DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+// Option B's bars (2026-12-07: "add b to c"): morning blue, afternoon orange — validated pair.
+const AM = "#2F6FE0", PM = "#E8730C";
+const DOW3 = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 
-type R = { d: string; h: number; m: number; am: boolean; dow: number };
+type R = { d: string; h: number; m: number; am: boolean; dow: number };   // d = YYYY-MM-DD (Toronto)
 
 export function LoadingStats({ zone, onClose }: { zone: string; onClose: () => void }) {
   const [days, setDays] = useState(30);
@@ -133,6 +136,71 @@ export function LoadingStats({ zone, onClose }: { zone: string; onClose: () => v
               </div>
             </div>
           </div>
+
+          {(() => {
+            // ── B: each day, morning / afternoon bars ──
+            const ds = [...new Set(r.map((x) => x.d))].sort();
+            const per = ds.map((d) => {
+              const l = r.filter((x) => x.d === d);
+              const a = l.filter((x) => x.am).map((x) => x.m), p = l.filter((x) => !x.am).map((x) => x.m);
+              return { d, a: avg(a), ka: a.length, p: avg(p), kp: p.length };
+            });
+            const top = Math.ceil(Math.max(30, ...per.flatMap((o) => [o.a ?? 0, o.p ?? 0])) / 30) * 30;
+            const L = 38, H = 210, B = 32, ph = H - B - 12, slot = 34, W = Math.max(560, L + per.length * slot + 10), bw = 12;
+            const y = (v: number) => 12 + ph - (v / top) * ph;
+            const bar = (x: number, v: number, col: string, label: React.ReactNode, key: string) => {
+              const yy = Math.min(y(v), 12 + ph - 2);
+              return <path key={key} d={`M${x},${12 + ph} V${yy + 3} Q${x},${yy} ${x + 3},${yy} H${x + bw - 3} Q${x + bw},${yy} ${x + bw},${yy + 3} V${12 + ph} Z`}
+                fill={col} {...hov(label)} style={{ cursor: "default" }} />;
+            };
+            // ── B: by start hour, coloured morning / afternoon ──
+            const topH = Math.ceil(Math.max(30, ...hv.map((o) => o.v ?? 0)) / 30) * 30;
+            const slotH = 38, WH = Math.max(560, L + hv.length * slotH + 10), HH = 190, phH = HH - 32 - 18, bwH = 24;
+            const yH = (v: number) => 18 + phH - (v / topH) * phH;
+            const ticks = (tp: number, yf: (v: number) => number, w: number) => Array.from({ length: tp / 30 + 1 }, (_, i) => i * 30).map((v) => (
+              <g key={v}><line x1={L} x2={w - 6} y1={yf(v)} y2={yf(v)} stroke={GRID} />
+                <text x={L - 6} y={yf(v) + 4} textAnchor="end" fontSize={10.5} fill={FAINT}>{v}</text></g>));
+            const slowest = hv.filter((o) => o.v != null).sort((a, b) => b.v! - a.v!)[0];
+            return (<>
+              <div style={{ ...h3, marginTop: 22 }}>PAR JOUR · MATIN / APRÈS-MIDI · MINUTES EN MOYENNE</div>
+              <div style={{ overflowX: "auto" }}>
+                <svg width={W} height={H} style={{ display: "block" }}>
+                  {ticks(top, y, W)}
+                  {per.map((o, i) => {
+                    const x0 = L + i * slot + slot / 2, dt = new Date(o.d + "T12:00:00");
+                    return (<g key={o.d}>
+                      {o.a != null && bar(x0 - bw - 1, o.a, AM, <><b>{DOW3[dt.getDay()]} {dt.getDate()} · matin</b><br />{fmt(o.a)} en moyenne<br />{n(o.ka)}</>, "a")}
+                      {o.p != null && bar(x0 + 1, o.p, PM, <><b>{DOW3[dt.getDay()]} {dt.getDate()} · après-midi</b><br />{fmt(o.p)} en moyenne<br />{n(o.kp)}</>, "p")}
+                      <text x={x0} y={H - 17} textAnchor="middle" fontSize={10} fill={INK2}>{dt.getDate()}</text>
+                      <text x={x0} y={H - 5} textAnchor="middle" fontSize={9.5} fill={FAINT}>{DOW3[dt.getDay()]}</text>
+                    </g>);
+                  })}
+                  <line x1={L} x2={W - 6} y1={12 + ph} y2={12 + ph} stroke="#C9CED6" />
+                </svg>
+              </div>
+              <div style={{ ...h3, marginTop: 16 }}>PAR HEURE DE DÉBUT · MINUTES EN MOYENNE</div>
+              <div style={{ overflowX: "auto" }}>
+                <svg width={WH} height={HH} style={{ display: "block" }}>
+                  {ticks(topH, yH, WH)}
+                  {hv.map((o, i) => {
+                    const x = L + i * slotH + (slotH - bwH) / 2;
+                    return (<g key={o.h}>
+                      {o.v != null && (() => { const yy = yH(o.v);
+                        return <path d={`M${x},${18 + phH} V${yy + 4} Q${x},${yy} ${x + 4},${yy} H${x + bwH - 4} Q${x + bwH},${yy} ${x + bwH},${yy + 4} V${18 + phH} Z`}
+                          fill={o.h < 12 ? AM : PM} {...hov(<><b>{o.h}h – {o.h + 1}h</b><br />{fmt(o.v)} en moyenne<br />{n(o.k)}</>)} />; })()}
+                      {o === slowest && o.v != null && <text x={x + bwH / 2} y={yH(o.v) - 5} textAnchor="middle" fontSize={11} fontWeight={800} fill={INK}>{fmt(o.v)}</text>}
+                      <text x={x + bwH / 2} y={HH - 8} textAnchor="middle" fontSize={10.5} fill={INK2}>{o.h}h</text>
+                    </g>);
+                  })}
+                  <line x1={L} x2={WH - 6} y1={18 + phH} y2={18 + phH} stroke="#C9CED6" />
+                </svg>
+              </div>
+              <div style={{ display: "flex", gap: 16, fontSize: 12, color: INK2, marginTop: 6 }}>
+                <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: AM, marginRight: 6, verticalAlign: -1 }} />Matin (avant midi)</span>
+                <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: PM, marginRight: 6, verticalAlign: -1 }} />Après-midi</span>
+              </div>
+            </>);
+          })()}
 
           <details style={{ marginTop: 16, fontSize: 12.5, color: INK2 }}>
             <summary style={{ cursor: "pointer" }}>Voir les chiffres en tableau</summary>
