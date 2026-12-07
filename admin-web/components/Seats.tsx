@@ -408,10 +408,15 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                   </span>
                 ) : (
                   <div style={{ display: "flex", gap: 6, alignItems: "stretch", flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto" }}>
+                    {/* Only the buttons for the method chosen at registration (Thomas, 2026-12-07).
+                        Card stays available to everyone; no method yet → choose one first. */}
                     <PayBtn C={C} title="Carte — créer le lien de paiement" onClick={() => cardLink(s)} />
-                    <Mini C={C} label="Interac reçu" title="Marquer payé : virement Interac reçu (sans la référence)" onClick={() => markPaid(s, "interac")}><Smartphone size={15} /></Mini>
-                    {s.phone && <Mini C={C} label="Renvoyer texto" title="Renvoyer la carte Interac par texto au passager" onClick={() => sendInterac(s.id, s.phone!)}><MessageSquare size={15} /></Mini>}
-                    <Mini C={C} label="Comptant" title="Payé comptant (reçu par l'écrivain)" onClick={() => markCash(s)}><Banknote size={15} /></Mini>
+                    {s.pay_intent === "interac" && <>
+                      <Mini C={C} label="Interac reçu" title="Marquer payé : virement Interac reçu (sans la référence)" onClick={() => markPaid(s, "interac")}><Smartphone size={15} /></Mini>
+                      {s.phone && <Mini C={C} label="Renvoyer texto" title="Renvoyer la carte Interac par texto au passager" onClick={() => sendInterac(s.id, s.phone!)}><MessageSquare size={15} /></Mini>}
+                    </>}
+                    {s.pay_intent === "cash" &&
+                      <Mini C={C} label="Comptant" title="Payé comptant (reçu par l'écrivain)" onClick={() => markCash(s)}><Banknote size={15} /></Mini>}
                     {!s.pay_intent && <>
                       <Mini C={C} label="→ Interac" title="Paiement prévu : Interac (le chauffeur encaisse en route)" onClick={() => setIntent(s, "interac")}><Smartphone size={15} /></Mini>
                       <Mini C={C} label="→ Comptant" title="Paiement prévu : comptant (le chauffeur encaisse en route)" onClick={() => setIntent(s, "cash")}><Banknote size={15} /></Mini>
