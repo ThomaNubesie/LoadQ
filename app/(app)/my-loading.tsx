@@ -24,7 +24,8 @@ import { getPricePerSeat, getDestinationsFrom, getRegionName } from "../../const
 import { useDestinations } from "../../hooks/useDestinations";
 import { PassengerBoardAPI, CarPassenger } from "../../services/passengerBoard";
 import { CarSeatsList } from "../../components/CarSeatsList";
-import RunClients, { type RunSeat } from "../../components/RunClients";
+import DayRuns from "../../components/DayRuns";
+import LoadingTimesCard from "../../components/LoadingTimesCard";
 import { PickupAPI, type FeederRun } from "../../services/pickup";
 import { ScheduledAPI, type ScheduledMine } from "../../services/scheduled";
 import { ArrowLeft, MessageSquare, CarFront, CircleUserRound, MapPin, Clock, Timer, X, Lock, Hand, BellRing, Calendar, AlertTriangle, Hourglass, Bus } from "lucide-react-native";
@@ -68,7 +69,8 @@ export default function MyLoadingScreen() {
   const [carPax, setCarPax] = useState<CarPassenger[]>([]);
   // Runs that left in the last 18 h, with who still owes (2026-12-06: a car may leave owing once the
   // payment method is chosen; the driver collects on the way and taps « Reçu »).
-  const [myRuns, setMyRuns] = useState<{ entry_ref: string; destination: string | null; departed_at: string; seats: RunSeat[] }[]>([]);
+  // Day picker of my departures (2026-12-07) + the lot whose loading times to show when not on a line.
+  const [runsZone, setRunsZone] = useState<string | null>(null);
   const [showDestPicker, setShowDestPicker] = useState(false);
   // Which passenger's profile is currently open in the popup, if any.
   // Set by tapping a locked seat's avatar.
@@ -87,7 +89,6 @@ export default function MyLoadingScreen() {
   }, []));
 
   const refreshAll = async () => {
-    supabase.rpc("loadq_my_runs").then(({ data }) => { if (Array.isArray(data)) setMyRuns(data as any); });
     const mine = await QueueAPI.getMyEntry();
     setEntry(mine || null);
     if (mine) {
@@ -377,12 +378,8 @@ export default function MyLoadingScreen() {
             <Text style={{ color:Colors.accentText, fontWeight:"900", fontSize:22 }}>›</Text>
           </TouchableOpacity>
         )}
-        {myRuns.filter((r) => r.seats.length > 0).map((r) => (
-          <View key={r.entry_ref} style={{ backgroundColor: Colors.card, borderWidth: 1, borderColor: r.seats.some((x) => x.status !== "paid") ? Colors.yellow + "80" : Colors.border, borderRadius: 15, padding: 13, marginBottom: 12 }}>
-            <RunClients seats={r.seats} fr={lang === "fr"} canCollect onChanged={refreshAll}
-              title={`${lang === "fr" ? "Départ" : "Departed"} ${new Date(r.departed_at).toLocaleTimeString(lang === "fr" ? "fr-CA" : "en-CA", { hour: "2-digit", minute: "2-digit" })}${r.destination ? " → " + (getRegionName(r.destination) || r.destination) : ""}`} />
-          </View>
-        ))}
+        {/* Pick a day: that day's departures, clients and who paid (2026-12-07). Refreshes when the car leaves. */}
+        <DayRuns fr={lang === "fr"} refreshKey={entry?.id ? 1 : 0} onLatestZone={setRunsZone} />
         {schedTrips.map((tr) => (
           <TouchableOpacity key={tr.request_id} activeOpacity={0.85}
             onPress={() => router.push({ pathname: "/(app)/scheduled-trip" as any, params: { request_id: tr.request_id } })}
@@ -731,6 +728,8 @@ export default function MyLoadingScreen() {
             </View>
           </>
         )}
+        {/* The lot's loading times — same analysis as the tablet (2026-12-07). */}
+        <LoadingTimesCard zone={entry?.zone_id ?? runsZone} fr={lang === "fr"} />
       </ScrollView>
       <BottomNav />
 
