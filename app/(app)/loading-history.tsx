@@ -7,6 +7,13 @@ import { HistoryAPI, LoadingHistoryRow } from "../../services/history";
 import { getRegionName } from "../../constants/pricing";
 import { Colors } from "../../constants/colors";
 import { ArrowLeft, ArrowRight, CircleUserRound, Inbox } from "lucide-react-native";
+import RunClients, { type RunSeat } from "../../components/RunClients";
+import { useStrings } from "../../hooks/useStrings";
+
+// 2026-12-06: each departure shows its clients and how each paid (loadq_my_runs — seats and payouts
+// are kept past the midnight purge). A history row and its payout are written in the same
+// transaction, so they are matched on driver + departure time.
+type Run = { entry_ref: string; driver_id: string; departed_at: string; net_cents: number; driver_collected_cents: number; seats: RunSeat[] };
 
 const REASON_LABEL: Record<string, string> = {
   departed:   "Departed",
@@ -24,6 +31,17 @@ export default function LoadingHistoryScreen() {
   const [rows,    setRows]    = useState<LoadingHistoryRow[]>([]);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
+  const [runs,    setRuns]    = useState<Run[]>([]);
+  const { lang } = useStrings();
+  const fr = lang === "fr";
+  const runFor = (driverId: string, endedAt: string) => {
+    const t = new Date(endedAt).getTime();
+    return runs.find((x) => x.driver_id === driverId && Math.abs(new Date(x.departed_at).getTime() - t) < 120_000);
+  };
+  const reloadRuns = async (admin: boolean) => {
+    const { data } = await supabase.rpc("loadq_my_runs", { p_days: 7, p_all: admin });
+    if (Array.isArray(data)) setRuns(data as Run[]);
+  };
 
   useEffect(() => {
     (async () => {
@@ -35,6 +53,7 @@ export default function LoadingHistoryScreen() {
       }
       setIsAdmin(admin);
       setRows(admin ? await HistoryAPI.listAll() : await HistoryAPI.listMine());
+      await reloadRuns(admin);
       setLoading(false);
     })();
   }, []);
@@ -99,6 +118,12 @@ export default function LoadingHistoryScreen() {
                   <Text style={s.meta}>· {r.seats_filled} seats</Text>
                   {mins !== null && <Text style={s.meta}>· {mins} min loaded</Text>}
                 </View>
+                {(() => {
+                  const run = r.end_reason === "departed" ? runFor(r.driver_id, r.ended_at) : undefined;
+                  if (!run || run.seats.length === 0) return null;
+                  return <RunClients compact seats={run.seats} fr={fr} canCollect={!isAdmin}
+                    onChanged={() => reloadRuns(!!isAdmin)} title={fr ? "Clients et paiements" : "Clients and payments"} />;
+                })()}
               </View>
             );
           })}

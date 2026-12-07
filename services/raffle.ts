@@ -87,7 +87,7 @@ export type RaffleStatus = {
 export type RaffleEnterResult =
   | { ok: true; registered?: boolean; test?: boolean; checked_in?: boolean; entry_id?: string; provisional_position: number | null;
       assigned_number?: number; entrant_count?: number; note: string }
-  | { ok?: false; error: string; distance_m?: number };
+  | { ok?: false; error: string; distance_m?: number; assigned_number?: number };
 
 export type RaffleOrderRow = { pos: number; driver_id: string; name: string; seats: number };
 export type RaffleResult = {
@@ -135,19 +135,26 @@ export type RaffleProbation = {
   in_probation: boolean;
   waived: boolean;
   verified: boolean;
+  // 2026-12-06 (pie, version C): how each probation day was spent — loadq_probation_days.
+  days_departed?: number; days_at_lot?: number; days_absent?: number; days_to_come?: number; trips?: number;
+  // one entry per day from signup to today: departed | at_lot | absent | today_none
+  day_kinds?: string[];
 };
 
 export const RaffleAPI = {
   // null = past probation, waived, or no driver row — nothing to draw either way.
   async probation(): Promise<RaffleProbation | null> {
-    const { data, error } = await supabase.rpc("loadq_raffle_probation");
+    const { data, error } = await supabase.rpc("loadq_probation_days");
     if (error || !data) return null;
     const p = data as RaffleProbation;
     return p.in_probation ? p : null;
   },
 
   async status(zone: string = RAFFLE_ZONE): Promise<RaffleStatus> {
-    const { data, error } = await supabase.rpc("loadq_raffle_status", { p_zone: zone });
+    // 2026-12-05: never wait forever on a weak signal at the lot.
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
+    const { data, error } = await supabase.rpc("loadq_raffle_status", { p_zone: zone }).abortSignal(ctl.signal);
+    clearTimeout(tm);
     if (error) return { zone, round_id: null, status: "none", window_open: false, draw_at: null,
       seed_commit: null, entrant_count: 0, eligible: false, already_raffled: false,
       my_number: null, can_raffle: false, error: error.message };
@@ -156,11 +163,22 @@ export const RaffleAPI = {
 
   async enter(args: { zone?: string; lat: number | null; lng: number | null; accuracy: number | null;
                       code: string; deviceId: string }): Promise<RaffleEnterResult> {
-    const { data, error } = await supabase.rpc("loadq_raffle_enter", {
-      p_zone: args.zone ?? RAFFLE_ZONE, p_lat: args.lat, p_lng: args.lng,
-      p_accuracy: args.accuracy, p_code: args.code, p_device: args.deviceId });
-    if (error) return { error: error.message };
-    return data as RaffleEnterResult;
+    // 2026-12-05 (drivers saw "it turns and turns"): the server answers in milliseconds, but on a weak
+    // signal at the lot the answer can be lost and the app waited forever. 12 s limit, then one automatic
+    // retry. Retrying is safe: if the first try got through, the server answers already_raffled + the number.
+    const once = async (): Promise<RaffleEnterResult> => {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
+      try {
+        const { data, error } = await supabase.rpc("loadq_raffle_enter", {
+          p_zone: args.zone ?? RAFFLE_ZONE, p_lat: args.lat, p_lng: args.lng,
+          p_accuracy: args.accuracy, p_code: args.code, p_device: args.deviceId }).abortSignal(ctl.signal);
+        if (error) return { error: ctl.signal.aborted ? "timeout" : error.message };
+        return data as RaffleEnterResult;
+      } catch { return { error: "timeout" }; } finally { clearTimeout(tm); }
+    };
+    const first = await once();
+    if ("error" in first && (first.error === "timeout" || /fetch|network/i.test(first.error))) return await once();
+    return first;
   },
 
   async result(roundId: string): Promise<RaffleResult> {

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import LotVisitsLine from "../../components/LotVisitsLine";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Image, Modal, ActivityIndicator } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Location from "expo-location";
+import { getCurrentLocationWithTimeout } from "../../utils/gpsTimeout";
 import { QueueAPI } from "../../services/queue";
 import { ClaimsAPI, SeatClaim } from "../../services/claims";
 import { MessagesAPI } from "../../services/messages";
@@ -21,6 +23,9 @@ import { useZones } from "../../hooks/useZones";
 import { getPricePerSeat, getDestinationsFrom, getRegionName } from "../../constants/pricing";
 import { useDestinations } from "../../hooks/useDestinations";
 import { PassengerBoardAPI, CarPassenger } from "../../services/passengerBoard";
+import { CarSeatsList } from "../../components/CarSeatsList";
+import DayRuns from "../../components/DayRuns";
+import LoadingTimesCard from "../../components/LoadingTimesCard";
 import { PickupAPI, type FeederRun } from "../../services/pickup";
 import { ScheduledAPI, type ScheduledMine } from "../../services/scheduled";
 import { ArrowLeft, MessageSquare, CarFront, CircleUserRound, MapPin, Clock, Timer, X, Lock, Hand, BellRing, Calendar, AlertTriangle, Hourglass, Bus } from "lucide-react-native";
@@ -62,6 +67,10 @@ export default function MyLoadingScreen() {
   // the passenger's initials so the driver knows who reserved which seat.
   const [confirmedClaims, setConfirmedClaims] = useState<SeatClaim[]>([]);
   const [carPax, setCarPax] = useState<CarPassenger[]>([]);
+  // Runs that left in the last 18 h, with who still owes (2026-12-06: a car may leave owing once the
+  // payment method is chosen; the driver collects on the way and taps « Reçu »).
+  // Day picker of my departures (2026-12-07) + the lot whose loading times to show when not on a line.
+  const [runsZone, setRunsZone] = useState<string | null>(null);
   const [showDestPicker, setShowDestPicker] = useState(false);
   // Which passenger's profile is currently open in the popup, if any.
   // Set by tapping a locked seat's avatar.
@@ -182,8 +191,12 @@ export default function MyLoadingScreen() {
       try {
         const { status } = await Location.getForegroundPermissionsAsync();
         if (status !== "granted" || cancelled) return;
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        if (!cancelled) QueueAPI.reportLocation(pos.coords.latitude, pos.coords.longitude);
+        // Time-boxed: an unbounded getCurrentPositionAsync can hang forever on Android, and the
+        // watch below only started AFTER it — so a loader's location could stop reporting for
+        // good (Symplice, 2026-11-27: loading at 10:28 with a last fix from 08:26).
+        const pos = await getCurrentLocationWithTimeout(8000);
+        if (pos && !cancelled) QueueAPI.reportLocation(pos.coords.latitude, pos.coords.longitude);
+        if (cancelled) return;
         sub = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.Balanced, distanceInterval: 100, timeInterval: 120000 },
           loc => QueueAPI.reportLocation(loc.coords.latitude, loc.coords.longitude),
@@ -346,6 +359,7 @@ export default function MyLoadingScreen() {
       </View>
 
       <ScrollView contentContainerStyle={s.inner}>
+        <LotVisitsLine />
         {feederRun && (
           <TouchableOpacity
             onPress={() => router.push("/(app)/feeder" as any)}
@@ -364,6 +378,8 @@ export default function MyLoadingScreen() {
             <Text style={{ color:Colors.accentText, fontWeight:"900", fontSize:22 }}>›</Text>
           </TouchableOpacity>
         )}
+        {/* Pick a day: that day's departures, clients and who paid (2026-12-07). Refreshes when the car leaves. */}
+        <DayRuns fr={lang === "fr"} refreshKey={entry?.id ? 1 : 0} onLatestZone={setRunsZone} />
         {schedTrips.map((tr) => (
           <TouchableOpacity key={tr.request_id} activeOpacity={0.85}
             onPress={() => router.push({ pathname: "/(app)/scheduled-trip" as any, params: { request_id: tr.request_id } })}
@@ -693,6 +709,9 @@ export default function MyLoadingScreen() {
               </View>
             )}
 
+            {/* Seats sold on the tablet, with "Interac reçu" for the driver (2026-12-05). */}
+            {entry && <CarSeatsList entryId={entry.id} />}
+
             {/* Kolis parcel offers for the trip — same bilingual card as the
                 Queue screen; self-hides when there are no offers. Lets a loading
                 driver grab a parcel for the same run without leaving the screen. */}
@@ -709,6 +728,8 @@ export default function MyLoadingScreen() {
             </View>
           </>
         )}
+        {/* The lot's loading times — same analysis as the tablet (2026-12-07). */}
+        <LoadingTimesCard zone={entry?.zone_id ?? runsZone} fr={lang === "fr"} />
       </ScrollView>
       <BottomNav />
 

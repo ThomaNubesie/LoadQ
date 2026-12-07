@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, TextInput, Animated, Easing } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Dices, MapPin, Clock, ShieldCheck, Lock, Check } from "lucide-react-native";
@@ -40,6 +40,7 @@ function errMessage(t: TFn, code?: string): string {
     not_eligible:      t.raffleErrNotEligible,
     no_vehicle:        t.raffleErrNoVehicle,
     already_raffled:   t.raffleErrAlready,
+    timeout:           t.raffleErrTimeout,
     duplicate_device:  t.raffleErrDuplicateDevice,
     not_checked_in:    t.raffleErrNotCheckedIn,
     already_checked_in: t.raffleErrAlreadyCheckedIn,
@@ -50,7 +51,10 @@ function errMessage(t: TFn, code?: string): string {
 
 export default function Raffle() {
   const { t } = useStrings();
+  const router = useRouter();
   const [st, setSt] = useState<RaffleStatus | null>(null);
+  // Same rule as hooks/useRaffleLock: while the raffle runs, this is the only driver screen.
+  const raffleLocked = !!st && !st.error && !st.test_mode && ["checkin", "sealing", "draw"].includes(String(st.phase ?? ""));
   const [loading, setLoading] = useState(true);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,7 +108,10 @@ export default function Raffle() {
     const needsLocation = st?.phase === "checkin" || st?.phase === "draw";
     let lat: number | null = null, lng: number | null = null, accuracy: number | null = null;
     if (needsLocation) {
-      const loc = await tryGetUserLocation(8000, Location.Accuracy.High);
+      // A position the phone already has (< 60 s old) answers at once; else ask for a fresh one (2026-12-05).
+      let loc: Location.LocationObject | null = null;
+      try { loc = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 100 }); } catch { loc = null; }
+      if (!loc) loc = await tryGetUserLocation(8000, Location.Accuracy.High);
       if (!loc) { setErr(errMessage(t, "location_required")); setBusy(false); return; }
       lat = loc.coords.latitude; lng = loc.coords.longitude; accuracy = loc.coords.accuracy ?? null;
     }
@@ -112,6 +119,13 @@ export default function Raffle() {
       // the code belongs to the draw only — check-in never carries one
       lat, lng, accuracy, code: st?.phase === "checkin" ? "" : code.trim(), deviceId: await deviceId() });
     setBusy(false);
+    // Already drawn = the first press got through even if the phone never heard back: show the number.
+    const num = (res as any).assigned_number as number | undefined;
+    if (!("ok" in res && res.ok) && (res as any).error === "already_raffled" && num) {
+      setSt((p) => p ? { ...p, already_raffled: true, my_number: num } : p);
+      await refresh(); return;
+    }
+    if ("ok" in res && res.ok && num && !res.checked_in) setSt((p) => p ? { ...p, already_raffled: true, my_number: num } : p);
     if ("ok" in res && res.ok) {
       if (!res.checked_in) doSpin();
       if (res.registered === false) setDemo({ num: res.provisional_position ?? 0, note: res.note }); else setDemo(null);
@@ -269,8 +283,14 @@ export default function Raffle() {
             </View>
           </View>
         )}
+        {raffleLocked && st?.is_admin && (
+          <TouchableOpacity onPress={() => router.push("/(app)/admin-raffle" as never)} style={{ marginTop: 22, paddingVertical: 10, alignItems: "center", borderTopWidth: 0.5, borderTopColor: Colors.border }}>
+            <Text style={{ fontSize: 12, color: Colors.t2 }}>{t.raffleLockAdminLink}</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
-      <BottomNav />
+      {/* Raffle-only mode: no navigation away while the raffle runs (see useRaffleLock). */}
+      {!raffleLocked && <BottomNav />}
     </View>
   );
 }

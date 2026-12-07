@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "../../services/supabase";
 import { useStrings } from "../../hooks/useStrings";
 import { Colors } from "../../constants/colors";
@@ -12,7 +13,9 @@ export default function SignInScreen() {
   const router  = useRouter();
   const insets  = useSafeAreaInsets();
   const { t }   = useStrings();
-  const { role, mode } = useLocalSearchParams<{ role?: "driver" | "passenger"; mode?: "signin" | "signup" }>();
+  const { role, mode, invite } = useLocalSearchParams<{ role?: "driver" | "passenger"; mode?: "signin" | "signup"; invite?: string }>();
+  // Invite link opened with the app already installed (2026-12-05): keep the code for the points card.
+  useEffect(() => { if (invite && /^[A-Z0-9]{6}$/.test(String(invite))) AsyncStorage.setItem("loadq.pending_invite", String(invite)).catch(() => {}); }, [invite]);
   const isSignIn = mode === "signin";
   const intendedRole: "driver" | "passenger" = role === "passenger" ? "passenger" : "driver";
   const [email,        setEmail]        = useState("");

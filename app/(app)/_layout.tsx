@@ -1,13 +1,33 @@
-import { Stack } from "expo-router";
+import { useEffect, useRef } from "react";
+import { Stack, usePathname, useRouter } from "expo-router";
 import { View } from "react-native";
 import BrandHeader from "../../components/BrandHeader";
 import { Colors } from "../../constants/colors";
 import { useDeliveryTracking } from "../../hooks/useDeliveryTracking";
+import { useRaffleLock } from "../../hooks/useRaffleLock";
 
 export default function AppLayout() {
   // Runs background location while the driver holds a queue spot or is carrying
   // a parcel; stops when fully idle. Single source of truth for the bg task.
   useDeliveryTracking();
+
+  // Raffle-only mode: while the raffle runs, every driver screen except the raffle (and, for
+  // admins, the raffle control) goes to the raffle. When it closes, open the Universal Grocery
+  // board — the line is open from then on.
+  const { locked, isAdmin } = useRaffleLock();
+  const pathname = usePathname();
+  const router = useRouter();
+  const wasLocked = useRef(false);
+  useEffect(() => {
+    if (locked) {
+      wasLocked.current = true;
+      const allowed = pathname === "/raffle" || (isAdmin && pathname === "/admin-raffle");
+      if (!allowed) router.replace("/(app)/raffle" as never);
+    } else if (wasLocked.current) {
+      wasLocked.current = false;
+      router.replace({ pathname: "/(app)/queue", params: { zoneId: "ottawa-universal-grocery", zoneName: "Universal Grocery" } } as never);
+    }
+  }, [locked, isAdmin, pathname]);
   return (
     <View style={{ flex: 1 }}>
       <BrandHeader />
@@ -39,6 +59,7 @@ export default function AppLayout() {
       <Stack.Screen name="scheduled-trip" />
       <Stack.Screen name="admin-payments" />
       <Stack.Screen name="admin-raffle" />
+      <Stack.Screen name="rules" />
     </Stack>
       </View>
       </View>

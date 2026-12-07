@@ -20,14 +20,26 @@ export default function AdminAddUserScreen() {
   const create = async () => {
     if (!fullName.trim()) { Alert.alert("Name required"); return; }
     setBusy(true);
-    const { data, error } = await supabase.rpc("admin_create_user", {
-      p_table:     role === "driver" ? "drivers" : "passengers",
-      p_full_name: fullName,
-      p_email:     email,
-      p_phone:     phone,
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setBusy(false); Alert.alert("Email required", "They sign in with this email."); return; }
+    // admin_create_user could never work (a profile with no login behind it). The same server
+    // function the tablet uses creates the login + the profile (2026-11-29).
+    const { data: res, error: fnErr } = await supabase.functions.invoke("loadq-onboard-driver", {
+      body: { mode: "account_only", role, name: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim() || null },
     });
+    let body: any = res;
+    try { if (!body) { const ctx = (fnErr as any)?.context; body = typeof ctx?.json === "function" ? await ctx.clone().json() : null; } } catch { /* keep generic */ }
     setBusy(false);
-    if (error) { Alert.alert("Could not create", error.message); return; }
+    if (fnErr || !body?.ok) {
+      const why: Record<string, string> = {
+        driver_exists: `This driver already exists${body?.name ? ` (${body.name})` : ""}.`,
+        phone_on_driver: `This phone already belongs to driver ${body?.name ?? ""}.`,
+        email_already_registered: "This email already has a LoadQ account.",
+        admin_only: "Admins only.",
+      };
+      Alert.alert("Could not create", why[body?.error] ?? body?.detail ?? body?.error ?? fnErr?.message ?? "Error");
+      return;
+    }
+    const data = body.user_id;
     Alert.alert(
       "User created",
       `Profile saved. When ${email || "the user"} signs in with this email, their account will be linked.`,

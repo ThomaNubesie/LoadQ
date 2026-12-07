@@ -5,6 +5,7 @@ import { View, Text, TouchableOpacity, ActivityIndicator, Alert, Modal } from "r
 import { ArrowRight, MapPin, Mail, Briefcase, Package } from "lucide-react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Location from "expo-location";
+import { getCurrentLocationWithTimeout } from "../utils/gpsTimeout";
 import { Colors } from "../constants/colors";
 import { useStrings } from "../hooks/useStrings";
 import { ks } from "../constants/kolisI18n";
@@ -54,8 +55,9 @@ export default function KolisParcels() {
       const perm = await Location.getForegroundPermissionsAsync();
       const granted = perm.granted || (await Location.requestForegroundPermissionsAsync()).granted;
       if (granted) {
-        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        const auto = await KolisAPI.pickupEta(p.id, loc.coords.latitude, loc.coords.longitude);
+        // Time-boxed: an unbounded read can hang forever on Android and leave this spinning.
+        const loc = await getCurrentLocationWithTimeout(8000);
+        const auto = loc ? await KolisAPI.pickupEta(p.id, loc.coords.latitude, loc.coords.longitude) : null;
         if (auto) { setEtaAuto(auto); setEtaSel(auto); }
       }
     } catch { /* manual fallback */ }

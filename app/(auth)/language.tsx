@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -7,6 +7,7 @@ import { Colors } from "../../constants/colors";
 import Wordmark from "../../components/Wordmark";
 import { Lang, STRINGS } from "../../constants/i18n";
 import { ArrowRight } from "lucide-react-native";
+import { claimInstallHint } from "../../services/installHint";
 
 const LANGS: { code: Lang; label: string; flag: string; sub: string }[] = [
   { code: "en", label: "English",  flag: "🇨🇦", sub: "Continue in English"  },
@@ -16,10 +17,16 @@ const LANGS: { code: Lang; label: string; flag: string; sub: string }[] = [
 export default function LanguageScreen() {
   const router = useRouter();
   const [selected, setSelected] = useState<Lang>("en");
+  // Ask (once per install, in the background) whether they arrived from loadq.ca/get/passager.
+  useEffect(() => { claimInstallHint(); }, []);
 
   const handleContinue = async () => {
     await setLang(selected);
     router.replace("/(auth)/welcome");
+    // Came from the passenger download link: straight to passenger sign-up (back = welcome).
+    if ((await claimInstallHint()) === "passenger") {
+      router.push({ pathname: "/(auth)/sign-in", params: { role: "passenger", mode: "signup" } } as never);
+    }
   };
 
   return (
