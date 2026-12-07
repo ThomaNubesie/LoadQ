@@ -129,14 +129,14 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   // refusal. So selling a seat is two steps now: disclose, then record the answer.
   const openSeat = async (n: number) => {
     if (kind === "parcel") {
-      if (!name.trim()) return say("Le nom de l'expéditeur.", true);
-      if (!rName.trim()) return say("Le nom du destinataire.", true);
-    } else if (!name.trim()) return say("Le nom du passager, au moins un prénom.", true);
+      if (!name.trim()) return say("Le nom de l'expéditeur · Sender's name.", true);
+      if (!rName.trim()) return say("Le nom du destinataire · Recipient's name.", true);
+    } else if (!name.trim()) return say("Le nom du passager, au moins un prénom · Passenger's name, at least a first name.", true);
     // Phone and email are required (2026-12-05, Thomas: "email and phone number should not be facultatif").
-    if (phone.replace(/\D/g, "").length < 10) return say(kind === "parcel" ? "Le téléphone de l'expéditeur (10 chiffres)." : "Le téléphone du passager (10 chiffres).", true);
-    if (kind === "passenger" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Le courriel du passager (ex. nom@exemple.com).", true);
-    if (!payIntent) return say("Choisissez le paiement : Interac ou Comptant.", true);
-    if (kind === "passenger" && email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Courriel invalide.", true);
+    if (phone.replace(/\D/g, "").length < 10) return say(kind === "parcel" ? "Le téléphone de l'expéditeur (10 chiffres) · Sender's phone (10 digits)." : "Le téléphone du passager (10 chiffres) · Passenger's phone (10 digits).", true);
+    if (kind === "passenger" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Le courriel du passager (ex. nom@exemple.com) · Passenger's email (e.g. name@example.com).", true);
+    if (!payIntent) return say("Choisissez le paiement : Interac ou Comptant · Choose payment: Interac or Cash.", true);
+    if (kind === "passenger" && email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Courriel invalide · Invalid email.", true);
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
     if (!disc?.ok) return say(errText(disc?.error), true);
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
@@ -317,30 +317,30 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
             const n = i + 1; const s = byNo.get(n);
             if (adding === n) return (
               <div key={n} style={{ padding: "11px 18px", borderBottom: `1px solid ${C.ruleSoft}`, background: C.strip }}>
-                <div style={{ fontSize: 12, fontWeight: 800, color: C.ink2, marginBottom: 7 }}>PLACE {n}</div>
+                <div style={{ fontSize: 12, fontWeight: 800, color: C.ink2, marginBottom: 7 }}>PLACE {n} · SEAT {n}</div>
                 <div style={{ display: "flex", background: C.sheet, border: `1px solid ${C.line}`, borderRadius: 10, padding: 3, gap: 3, marginBottom: 8 }}>
                   {(["passenger", "parcel"] as const).map((k) => (
                     <span key={k} onClick={() => setKind(k)} style={{ flex: 1, textAlign: "center", padding: "8px 0", borderRadius: 8, fontWeight: 800, fontSize: 13.5, cursor: "pointer",
                       background: kind === k ? (k === "parcel" ? PARCEL : C.ink) : "transparent", color: kind === k ? "#fff" : C.ink2 }}>
-                      {k === "parcel" ? "Colis" : "Passager"}</span>
+                      {k === "parcel" ? "Colis · Parcel" : "Passager · Passenger"}</span>
                   ))}
                 </div>
                 {kind === "passenger" ? (<>
-                  <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du passager" style={inp(C)} />
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone"
+                  <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du passager · Passenger name" style={inp(C)} />
+                  <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone · Phone"
                     inputMode="tel" style={{ ...inp(C), marginTop: 7 }} />
-                  <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Courriel"
+                  <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Courriel · Email"
                     inputMode="email" type="email" autoCapitalize="none" style={{ ...inp(C), marginTop: 7 }} />
                 </>) : (<>
                   <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "2px 0 5px" }}>EXPÉDITEUR · SENDER</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-                    <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom" style={inp(C)} />
-                    <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone" inputMode="tel" style={inp(C)} />
+                    <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom · Name" style={inp(C)} />
+                    <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone · Phone" inputMode="tel" style={inp(C)} />
                   </div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "9px 0 5px" }}>DESTINATAIRE · RECIPIENT</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-                    <input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Nom" style={inp(C)} />
-                    <input value={rPhone} onChange={(e) => setRPhone(e.target.value)} placeholder="Téléphone" inputMode="tel" style={inp(C)} />
+                    <input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Nom · Name" style={inp(C)} />
+                    <input value={rPhone} onChange={(e) => setRPhone(e.target.value)} placeholder="Téléphone · Phone" inputMode="tel" style={inp(C)} />
                   </div>
                 </>)}
                 {(() => {
@@ -350,11 +350,11 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     fontSize: 22, fontWeight: 800, cursor: "pointer" } as const;
                   return (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 9 }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: 1 }}>{kind === "parcel" ? "Places pour ce colis" : "Nombre de places · Seats"}</span>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: 1 }}>{kind === "parcel" ? "Places pour ce colis · Seats for this parcel" : "Nombre de places · Seats"}</span>
                       <button onClick={() => step(-1)} style={b} disabled={count <= 1}>−</button>
                       <span style={{ minWidth: 28, textAlign: "center", fontSize: 19, fontWeight: 800 }}>{count}</span>
                       <button onClick={() => step(1)} style={b} disabled={count >= free}>+</button>
-                      <span style={{ fontSize: 12.5, color: C.faint }}>/ {free} libres</span>
+                      <span style={{ fontSize: 12.5, color: C.faint }}>/ {free} libres · free</span>
                     </div>
                   );
                 })()}
@@ -364,11 +364,11 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     <span key={m} onClick={() => setPayIntent(m)} style={{ padding: "9px 14px", borderRadius: 9, fontWeight: 800, fontSize: 14, cursor: "pointer",
                       border: `1.5px solid ${payIntent === m ? (m === "interac" ? AZURE : C.green) : C.line}`,
                       background: payIntent === m ? (m === "interac" ? AZURE : C.green) : C.sheet, color: payIntent === m ? "#fff" : C.ink }}>
-                      {m === "interac" ? "Interac" : "Comptant"}</span>))}
+                      {m === "interac" ? "Interac" : "Comptant · Cash"}</span>))}
                 </div>
                 <div style={{ display: "flex", gap: 8, marginTop: 9 }}>
-                  <button disabled={busy} onClick={() => openSeat(n)} style={kind === "parcel" ? { ...btn(C, "dark"), background: PARCEL, borderColor: PARCEL } : btn(C, "dark")}>{kind === "parcel" ? "Ajouter le colis" : "Ajouter"}</button>
-                  <button onClick={resetForm} style={btn(C, "ghost")}>Annuler</button>
+                  <button disabled={busy} onClick={() => openSeat(n)} style={kind === "parcel" ? { ...btn(C, "dark"), background: PARCEL, borderColor: PARCEL } : btn(C, "dark")}>{kind === "parcel" ? "Ajouter le colis · Add parcel" : "Ajouter · Add"}</button>
+                  <button onClick={resetForm} style={btn(C, "ghost")}>Annuler · Cancel</button>
                 </div>
               </div>
             );
@@ -377,7 +377,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 style={{ display: "flex", alignItems: "center", gap: 11, padding: "12px 18px",
                   borderBottom: `1px solid ${C.ruleSoft}`, cursor: car?.fare_cents ? "pointer" : "default", opacity: car?.fare_cents ? 1 : .4 }}>
                 <Dot C={C} kind="empty">{n}</Dot>
-                <span style={{ color: C.faint, fontSize: 14 }}>Place libre — toucher pour remplir</span>
+                <span style={{ color: C.faint, fontSize: 14 }}>Place libre — toucher pour remplir · Free seat — tap to fill</span>
               </div>
             );
             return (
@@ -549,11 +549,11 @@ function Disclosure({ C, p, busy, onDecide, onCancel }: {
           </button>
           <button disabled={busy} onClick={() => onDecide(false)}
             style={{ ...btn(C, "ghost"), flex: 1, padding: "13px 0", color: C.red }}>
-            Refusé
+            Refusé · Declined
           </button>
         </div>
         <button onClick={onCancel} style={{ ...btn(C, "ghost"), width: "100%", marginTop: 7,
-          padding: "9px 0", border: "none", color: C.faint }}>Annuler</button>
+          padding: "9px 0", border: "none", color: C.faint }}>Annuler · Cancel</button>
       </div>
     </div>
   );
