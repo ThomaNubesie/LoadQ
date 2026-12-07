@@ -450,6 +450,15 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
             {me.is_admin && <AdminCode />}
             <ThemeSwitch theme={theme} setTheme={setTheme} />
             <RefreshCw size={17} style={{ cursor: "pointer", opacity: busy ? .4 : .9 }} onClick={load} />
+            {/* Sign out — top right (2026-12-07), so the next writer signs in as themselves. */}
+            <span onClick={async () => {
+                if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
+                await supabase.auth.signOut({ scope: "local" }); location.reload();
+              }}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.bandInk,
+                border: `1px solid ${C.bandInk}55`, borderRadius: 8, padding: "6px 11px", WebkitTapHighlightColor: "transparent" }}>
+              <LogOut size={14} /> Se déconnecter
+            </span>
           </div>
         </div>
 
@@ -472,15 +481,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
               border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
             <Search size={14} /> Chauffeurs
           </span>
-          {/* Sign out on the shared tablet, so the next writer signs in as themselves. */}
-          <span onClick={async () => {
-              if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
-              await supabase.auth.signOut({ scope: "local" }); location.reload();
-            }}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
-              border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
-            <LogOut size={14} /> Se déconnecter
-          </span>
+
         </div>
 
         {!online && (
