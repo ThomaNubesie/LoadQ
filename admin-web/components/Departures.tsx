@@ -121,9 +121,10 @@ export function Departures({ zone, dest, C, version, onChanged }: {
                     </div>
                     {!locked && (s.status !== "paid" ? (
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <SmallBtn C={C} disabled={busy} onClick={() => interacLoadQ(s)}>Interac LoadQ</SmallBtn>
+                        {/* Interac-to-the-driver seats: the money can only have gone to the driver. */}
+                        {!s.to_driver && <SmallBtn C={C} disabled={busy} onClick={() => interacLoadQ(s)}>Interac reçu par LoadQ</SmallBtn>}
                         <SmallBtn C={C} disabled={busy} onClick={() => toDriver(s, s.pay_intent === "interac" ? "interac" : "cash")}>
-                          Payé au chauffeur</SmallBtn>
+                          {s.pay_intent === "interac" ? "Interac reçu par le chauffeur" : "Comptant reçu par le chauffeur"}</SmallBtn>
                         {r.editable && <SmallBtn C={C} disabled={busy} onClick={() => setCust(s.id)}>Déplacer</SmallBtn>}
                       </div>
                     ) : (

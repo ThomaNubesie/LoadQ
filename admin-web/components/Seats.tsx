@@ -382,10 +382,10 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
             );
             return (
               <div key={n}>
-                <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "11px 18px",
+                <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "11px 18px", flexWrap: "wrap",
                   borderBottom: pay?.seat === s.id ? "none" : `1px solid ${C.ruleSoft}` }}>
                 <Dot C={C} kind={s.status === "paid" ? "paid" : "owing"}>{n}</Dot>
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ flex: "1 1 170px", minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     <span onClick={() => setCustFor(s.id)} title="Voir le client"
                       style={{ cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3 }}>{s.name ?? `Place ${n}`}</span>
@@ -407,7 +407,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     <Check size={15} /> {money(s.fare_cents)}
                   </span>
                 ) : (
-                  <div style={{ display: "flex", gap: 6, alignItems: "stretch" }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "stretch", flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto" }}>
                     <PayBtn C={C} title="Carte — créer le lien de paiement" onClick={() => cardLink(s)} />
                     <Mini C={C} label="Interac reçu" title="Marquer payé : virement Interac reçu (sans la référence)" onClick={() => markPaid(s, "interac")}><Smartphone size={15} /></Mini>
                     {s.phone && <Mini C={C} label="Renvoyer texto" title="Renvoyer la carte Interac par texto au passager" onClick={() => sendInterac(s.id, s.phone!)}><MessageSquare size={15} /></Mini>}
@@ -651,7 +651,7 @@ function Meta({ C, k, v }: { C: Pal; k: string; v: string }) {
 function PayBtn({ C, onClick, title }: { C: Pal; onClick: () => void; title: string }) {
   return (
     <span title={title} onClick={onClick}
-      style={{ minWidth: 58, padding: "5px 10px 4px", borderRadius: 9,
+      style={{ minWidth: 58, height: 46, boxSizing: "border-box", padding: "5px 10px 4px", borderRadius: 9,
         background: AZURE + "1A", border: `1.5px solid ${AZURE}`, color: AZURE,
         display: "inline-flex", flexDirection: "column", alignItems: "center",
         justifyContent: "center", gap: 2, cursor: "pointer" }}>
@@ -664,11 +664,11 @@ function PayBtn({ C, onClick, title }: { C: Pal; onClick: () => void; title: str
 function Mini({ C, children, onClick, title, danger, label }: { C: Pal; children: React.ReactNode; onClick: () => void; title: string; danger?: boolean; label?: string }) {
   return (
     <span title={title} onClick={onClick}
-      style={{ minWidth: 52, padding: "5px 8px 4px", borderRadius: 9, border: `1px solid ${C.line}`,
+      style={{ minWidth: 52, height: 46, boxSizing: "border-box", padding: "5px 8px 4px", borderRadius: 9, border: `1px solid ${C.line}`,
         display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
         gap: 1, cursor: "pointer", color: danger ? C.red : C.ink }}>
       {children}
-      {label && <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: .2 }}>{label}</span>}
+      {label && <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: .2, whiteSpace: "nowrap" }}>{label}</span>}
     </span>
   );
 }
