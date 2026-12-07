@@ -13,7 +13,9 @@ const RAMP_L = ["<20", "20–40", "40–60", "60–90", "90–120", "120+"];
 const binOf = (m: number) => { let i = 0; while (i < BINS.length && m >= BINS[i]) i++; return i; };
 const avg = (a: number[]) => (a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : null);
 const fmt = (m: number | null) => (m == null ? "—" : m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`);
-type R = { h: number; m: number; am: boolean; dow: number };
+type R = { d: string; h: number; m: number; am: boolean; dow: number };
+// Option B's bars added to C (2026-12-07): morning blue, afternoon orange.
+const AM = "#2F6FE0", PM = "#E8730C";
 
 export default function LoadingTimesCard({ zone, fr }: { zone: string | null | undefined; fr: boolean }) {
   const [rows, setRows] = useState<R[] | null>(null);
@@ -25,7 +27,7 @@ export default function LoadingTimesCard({ zone, fr }: { zone: string | null | u
     supabase.rpc("loadq_loading_times", { p_zone: zone, p_days: 30 }).then(({ data }) => {
       if (!data?.ok) return;
       setName(data.zone ?? null);
-      setRows((data.rows as [string, number, number][]).map(([d, h, m]) => ({ h, m, am: h < 12, dow: new Date(d + "T12:00:00").getDay() })));
+      setRows((data.rows as [string, number, number][]).map(([d, h, m]) => ({ d, h, m, am: h < 12, dow: new Date(d + "T12:00:00").getDay() })));
     });
   }, [zone]);
 
@@ -97,6 +99,55 @@ export default function LoadingTimesCard({ zone, fr }: { zone: string | null | u
             <Text style={{ fontSize: 9, color: Colors.t3, marginTop: 1 }}>{RAMP_L[i]}</Text>
           </View>))}
       </View>
+      {(() => {
+        // ── by day: morning / afternoon bars ──
+        const ds = [...new Set(rows.map((x) => x.d))].sort();
+        const per = ds.map((d) => {
+          const l = rows.filter((x) => x.d === d);
+          const a = l.filter((x) => x.am).map((x) => x.m), p = l.filter((x) => !x.am).map((x) => x.m);
+          return { d, a: avg(a), ka: a.length, p: avg(p), kp: p.length };
+        });
+        const top = Math.max(30, ...per.flatMap((o) => [o.a ?? 0, o.p ?? 0]));
+        const topH = Math.max(30, ...hv.map((o) => o.v ?? 0));
+        const PH = 110;
+        const Bar = ({ v, col, label, w }: { v: number | null; col: string; label: string; w: number }) => (
+          <TouchableOpacity disabled={v == null} activeOpacity={0.8} onPress={() => setPick(label)}
+            style={{ width: w, height: v == null ? 0 : Math.max(2, (v / (w > 12 ? topH : top)) * PH), backgroundColor: col,
+              borderTopLeftRadius: 3, borderTopRightRadius: 3 }} />);
+        const DOW = fr ? ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        return (<>
+          <Text style={h3}>{fr ? "PAR JOUR · MATIN / APRÈS-MIDI" : "BY DAY · MORNING / AFTERNOON"}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={{ flexDirection: "row", alignItems: "flex-end", height: PH + 30, borderBottomWidth: 0 }}>
+              {per.map((o) => { const dt = new Date(o.d + "T12:00:00"); return (
+                <View key={o.d} style={{ width: 30, alignItems: "center" }}>
+                  <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2, height: PH, borderBottomWidth: 1, borderBottomColor: Colors.border }}>
+                    <Bar v={o.a} col={AM} w={10} label={`${DOW[dt.getDay()]} ${dt.getDate()} · ${fr ? "matin" : "morning"} · ${fmt(o.a)} · ${n(o.ka)}`} />
+                    <Bar v={o.p} col={PM} w={10} label={`${DOW[dt.getDay()]} ${dt.getDate()} · ${fr ? "après-midi" : "afternoon"} · ${fmt(o.p)} · ${n(o.kp)}`} />
+                  </View>
+                  <Text style={{ fontSize: 9.5, color: Colors.t2, marginTop: 2 }}>{dt.getDate()}</Text>
+                  <Text style={{ fontSize: 8.5, color: Colors.t3 }}>{DOW[dt.getDay()]}</Text>
+                </View>); })}
+            </View>
+          </ScrollView>
+          <Text style={h3}>{fr ? "PAR HEURE DE DÉBUT" : "BY START HOUR"}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+              {hv.map((o) => (
+                <View key={o.h} style={{ width: 33, alignItems: "center" }}>
+                  <View style={{ height: PH, justifyContent: "flex-end", borderBottomWidth: 1, borderBottomColor: Colors.border, width: 33, alignItems: "center" }}>
+                    <Bar v={o.v} col={o.h < 12 ? AM : PM} w={20} label={`${o.h}h · ${fmt(o.v)} · ${n(o.k)}`} />
+                  </View>
+                  <Text style={{ fontSize: 9.5, color: Colors.t2, marginTop: 2 }}>{o.h}h</Text>
+                </View>))}
+            </View>
+          </ScrollView>
+          <View style={{ flexDirection: "row", gap: 14, marginTop: 6 }}>
+            <View style={{ flexDirection: "row", alignItems: "center" }}><View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: AM, marginRight: 5 }} /><Text style={{ fontSize: 11, color: Colors.t2 }}>{fr ? "Matin" : "Morning"}</Text></View>
+            <View style={{ flexDirection: "row", alignItems: "center" }}><View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: PM, marginRight: 5 }} /><Text style={{ fontSize: 11, color: Colors.t2 }}>{fr ? "Après-midi" : "Afternoon"}</Text></View>
+          </View>
+        </>);
+      })()}
       {pick && <Text style={{ marginTop: 8, fontSize: 12, fontWeight: "700", color: Colors.t1 }}>{pick}</Text>}
     </View>
   );
