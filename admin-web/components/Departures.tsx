@@ -25,12 +25,13 @@ type Run = {
   status: string; sent_at: string | null; editable: boolean; seats: RunSeat[];
 };
 
-export const paidLabel = (s: RunSeat) =>
+// 2026-12-07: say who was paid — for now every payment goes to the driver, by name.
+export const paidLabel = (s: RunSeat, driver = "chauffeur") =>
   s.status === "paid"
-    ? (s.method === "card" ? "Payé carte" : s.method === "credit" ? "Payé crédit"
-       : s.to_driver ? (s.method === "cash" ? "Comptant au chauffeur" : "Interac au chauffeur")
-       : s.method === "cash" ? "Comptant (écrivain)" : "Interac LoadQ")
-    : `Non payé · ${s.pay_intent === "cash" ? "comptant" : s.pay_intent === "interac" ? "Interac" : "mode ?"}`;
+    ? (s.method === "card" ? "Payé à LoadQ · carte" : s.method === "credit" ? "Payé · crédit"
+       : s.to_driver ? `Payé à ${driver} · ${s.method === "cash" ? "comptant" : "Interac"}`
+       : `Payé à LoadQ · ${s.method === "cash" ? "comptant (écrivain)" : "Interac"}`)
+    : `Non payé · ${s.pay_intent === "cash" ? "comptant" : s.pay_intent === "interac" ? "Interac" : "mode ?"}${s.to_driver ? ` à ${driver}` : ""}`;
 
 export function Departures({ zone, dest, C, version, onChanged }: {
   zone: string; dest: string; C: Pal; version: string; onChanged: () => void;
@@ -61,9 +62,9 @@ export function Departures({ zone, dest, C, version, onChanged }: {
     if (!await ask.confirm(`Interac reçu par LoadQ pour ${who(s)} (${money(s.fare_cents)}) ?`, { ok: "Oui, reçu" })) return;
     act(() => supabase.rpc("loadq_seat_mark_paid", { p_seat: s.id, p_method: "interac", p_reference: null }), `${who(s)} — payé (Interac LoadQ).`);
   };
-  const toDriver = async (s: RunSeat, m: "cash" | "interac") => {
-    if (!await ask.confirm(`${who(s)} a payé ${money(s.fare_cents)} ${m === "cash" ? "comptant" : "par Interac"} AU CHAUFFEUR ?\n\nLe chauffeur garde cet argent : son versement LoadQ baisse d'autant.`, { ok: "Oui, payé au chauffeur" })) return;
-    act(() => supabase.rpc("loadq_seat_driver_collected", { p_seat: s.id, p_method: m }), `${who(s)} — payé au chauffeur.`);
+  const toDriver = async (s: RunSeat, m: "cash" | "interac", drv: string) => {
+    if (!await ask.confirm(`${who(s)} a payé ${money(s.fare_cents)} ${m === "cash" ? "comptant" : "par Interac"} à ${drv} ?\n\n${drv} garde cet argent : aucun frais LoadQ.`, { ok: `Oui, payé à ${drv}` })) return;
+    act(() => supabase.rpc("loadq_seat_driver_collected", { p_seat: s.id, p_method: m }), `${who(s)} — payé à ${drv}.`);
   };
   const unpaid = async (s: RunSeat) => {
     if (!await ask.confirm(`Remettre ${who(s)} à « non payé » ?`, { ok: "Non payé" })) return;
@@ -116,15 +117,15 @@ export function Departures({ zone, dest, C, version, onChanged }: {
                       {s.kind === "parcel" && <span style={{ fontSize: 10, fontWeight: 800, color: "#fff", background: "#8A5A14", borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>COLIS</span>}
                       {s.phone && <a href={`tel:${s.phone}`} style={{ marginLeft: 8, fontSize: 12.5, color: C.ink2, textDecoration: "none" }}>☎ {s.phone}</a>}
                       <div style={{ fontSize: 12, marginTop: 1, color: s.status === "paid" ? C.green : C.amber, fontWeight: 700 }}>
-                        {paidLabel(s)} · {money(s.fare_cents)} · <code style={{ color: C.ink2, fontWeight: 500 }}>{s.reference}</code>
+                        {paidLabel(s, r.driver)} · {money(s.fare_cents)} · <code style={{ color: C.ink2, fontWeight: 500 }}>{s.reference}</code>
                       </div>
                     </div>
                     {!locked && (s.status !== "paid" ? (
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         {/* Interac-to-the-driver seats: the money can only have gone to the driver. */}
                         {!s.to_driver && <SmallBtn C={C} disabled={busy} onClick={() => interacLoadQ(s)}>Interac reçu par LoadQ</SmallBtn>}
-                        <SmallBtn C={C} disabled={busy} onClick={() => toDriver(s, s.pay_intent === "interac" ? "interac" : "cash")}>
-                          {s.pay_intent === "interac" ? "Interac reçu par le chauffeur" : "Comptant reçu par le chauffeur"}</SmallBtn>
+                        <SmallBtn C={C} disabled={busy} onClick={() => toDriver(s, s.pay_intent === "interac" ? "interac" : "cash", r.driver)}>
+                          {`Payé à ${r.driver} · ${s.pay_intent === "interac" ? "Interac" : "comptant"}`}</SmallBtn>
                         {r.editable && <SmallBtn C={C} disabled={busy} onClick={() => setCust(s.id)}>Déplacer</SmallBtn>}
                       </div>
                     ) : (

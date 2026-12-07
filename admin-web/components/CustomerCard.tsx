@@ -93,7 +93,9 @@ export function CustomerCard({ seatId, C, onClose, onMoved }: { seatId: string; 
             {row("Courriel", s.email)}
             {s.kind === "parcel" && row("Destinataire", `${s.recipient_name ?? "?"}${s.recipient_phone ? " · " + fmtPhone(s.recipient_phone) : ""}`)}
             {row(s.seat_nos?.length > 1 ? "Places" : "Place", (s.seat_nos ?? []).join(", "))}
-            {row("Paiement", s.status === "paid" ? `Payé ${PAY[s.method] ?? ""} · ${money(s.fare_cents * (s.seat_nos?.length ?? 1))}` : `À encaisser · ${money(s.fare_cents * (s.seat_nos?.length ?? 1))}`)}
+            {row("Paiement", s.status === "paid"
+              ? `Payé${s.to_driver && s.driver ? ` à ${s.driver}` : ""} ${PAY[s.method] ?? ""} · ${money(s.fare_cents * (s.seat_nos?.length ?? 1))}`
+              : `${s.to_driver && s.driver ? `À payer à ${s.driver}` : "À encaisser"} · ${money(s.fare_cents * (s.seat_nos?.length ?? 1))}`)}
             {row("Inscrit", `${when(s.created_at)}${s.created_by ? " par " + s.created_by : ""}${s.channel === "app" ? " · via l'app" : ""}`)}
             {row("Reçu", s.receipt_sent_at ? `envoyé ${when(s.receipt_sent_at)}${s.receipt_clicks ? ` · lien cliqué ×${s.receipt_clicks}` : ""}` : "pas encore (au départ)")}
             {row("App LOADQ", d.has_app || s.app_installed_at ? "a l'app" : "n'a pas l'app")}

@@ -26,7 +26,7 @@ export type Seat = {
   status: "awaiting" | "paid"; fare_cents: number; reference: string; paid_at: string | null;
   // 2026-12-01: a package takes a seat at the seat price; name/phone = the sender.
   kind?: "passenger" | "parcel"; email?: string | null; recipient_name?: string | null; recipient_phone?: string | null;
-  pay_intent?: "interac" | "cash" | null; to_driver?: boolean;
+  pay_intent?: "interac" | "cash" | null; to_driver?: boolean; fee_cents?: number;
 };
 export type CarSeats = { entry_id: string; capacity: number; fare_cents: number; seats: Seat[] };
 type Pal = { ink: string; ink2: string; faint: string; line: string; rule: string;
@@ -188,6 +188,13 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   // Cash, taken by the writer at the lot. Recorded against the writer, who hands it over;
   // LoadQ pays the driver for the seat like any other paid seat.
   const markCash = async (s: Seat) => {
+    // 2026-12-07: for now every payment goes to the driver — « Comptant » = the driver was paid.
+    if (s.to_driver) {
+      if (!await ask.confirm(`${s.name ?? "Place " + s.seat_no} a payé ${money(s.fare_cents)} comptant à ${driver} ?`, { ok: `Oui, payé à ${driver}` })) return;
+      const d = await run(() => supabase.rpc("loadq_seat_driver_collected", { p_seat: s.id, p_method: "cash" }).then((r) => r.data));
+      if (!d?.ok) say(errText(d?.error), true); else say(`Payé à ${driver} — comptant ${money(s.fare_cents)}.`);
+      return;
+    }
     if (!await ask.confirm(`Avez-vous reçu ${money(s.fare_cents)} comptant de ${s.name ?? "place " + s.seat_no} ?\n\nLe montant est inscrit à votre nom — vous le remettez à Thomas.`, { ok: "Oui, reçu" })) return;
     const d = await run(() => supabase.rpc("loadq_seat_mark_paid", { p_seat: s.id, p_method: "cash", p_reference: null }).then((r) => r.data));
     if (!d?.ok) say(errText(d?.error), true); else say(`Comptant reçu — ${money(s.fare_cents)} à remettre.`);
@@ -196,7 +203,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const markPaid = async (s: Seat, method: "card" | "interac") => {
     const ref = await askPrompt(
       method === "interac"
-        ? `Virement reçu pour ${s.name ?? "place " + s.seat_no}.\nNuméro de référence Interac :`
+        ? `Virement reçu${s.to_driver ? ` par ${driver}` : ""} pour ${s.name ?? "place " + s.seat_no}.\nNuméro de référence Interac (si possible) :`
         : `Marquer payé à la main pour ${s.name ?? "place " + s.seat_no}.\n` +
           `⚠ Aucune preuve Stripe ne sera attachée : le versement au chauffeur restera bloqué ` +
           `à la vérification.\nRéférence :`,
@@ -284,7 +291,6 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const unmarked = owing.filter((s) => !s.pay_intent);
   const paid = seats.filter((s) => s.status === "paid");
   const gross = paid.reduce((n, s) => n + s.fare_cents, 0);
-  const toDriver = gross - paid.length * fee;
 
   return (
     <Overlay onClose={onClose}>
@@ -396,10 +402,12 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     <div style={{ fontSize: 12.5, color: PARCEL, fontWeight: 700, marginTop: 1 }}>→ {s.recipient_name}{s.recipient_phone ? ` · ${s.recipient_phone}` : ""}</div>)}
                   <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>
                     {s.status === "paid"
-                      ? <>Payé {s.method === "card" ? "par carte" : s.method === "cash" ? "comptant" : s.method === "credit" ? "par crédit" : "par Interac"} · <code>{s.reference}</code></>
+                      ? <>{s.to_driver ? `Payé à ${driver}` : "Payé"} {s.method === "card" ? "par carte" : s.method === "cash" ? "comptant" : s.method === "credit" ? "par crédit" : "par Interac"} · <code>{s.reference}</code></>
                       : s.pay_intent === "interac"
-                        ? <><b style={{ color: C.amber }}>Interac en attente{s.to_driver ? " (payé au chauffeur)" : ""}</b> · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>
-                        : <>À encaisser{s.pay_intent === "cash" ? " (comptant)" : ""} · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>}
+                        ? <><b style={{ color: C.amber }}>Interac à {s.to_driver ? driver : "LoadQ"} — en attente</b> · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>
+                        : s.pay_intent === "cash"
+                          ? <><b style={{ color: C.amber }}>Comptant à {s.to_driver ? driver : "l'écrivain"} — à payer</b> · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>
+                          : <>À encaisser · {money(s.fare_cents)} · réf. <code>{s.reference}</code></>}
                   </div>
                 </div>
                 {s.status === "paid" ? (
@@ -410,13 +418,13 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                   <div style={{ display: "flex", gap: 6, alignItems: "stretch", flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto" }}>
                     {/* Only the buttons for the method chosen at registration (Thomas, 2026-12-07).
                         Card stays available to everyone; no method yet → choose one first. */}
-                    <PayBtn C={C} title="Carte — créer le lien de paiement" onClick={() => cardLink(s)} />
+                    {!s.to_driver && <PayBtn C={C} title="Carte — créer le lien de paiement" onClick={() => cardLink(s)} />}
                     {s.pay_intent === "interac" && <>
                       <Mini C={C} label="Interac reçu" title="Marquer payé : virement Interac reçu (sans la référence)" onClick={() => markPaid(s, "interac")}><Smartphone size={15} /></Mini>
                       {s.phone && <Mini C={C} label="Renvoyer texto" title="Renvoyer la carte Interac par texto au passager" onClick={() => sendInterac(s.id, s.phone!)}><MessageSquare size={15} /></Mini>}
                     </>}
                     {s.pay_intent === "cash" &&
-                      <Mini C={C} label="Comptant" title="Payé comptant (reçu par l'écrivain)" onClick={() => markCash(s)}><Banknote size={15} /></Mini>}
+                      <Mini C={C} label="Comptant" title={s.to_driver ? `Payé comptant à ${driver}` : "Payé comptant (reçu par l'écrivain)"} onClick={() => markCash(s)}><Banknote size={15} /></Mini>}
                     {!s.pay_intent && <>
                       <Mini C={C} label="→ Interac" title="Paiement prévu : Interac (le chauffeur encaisse en route)" onClick={() => setIntent(s, "interac")}><Smartphone size={15} /></Mini>
                       <Mini C={C} label="→ Comptant" title="Paiement prévu : comptant (le chauffeur encaisse en route)" onClick={() => setIntent(s, "cash")}><Banknote size={15} /></Mini>
@@ -454,14 +462,25 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
         </div>
 
         <div style={{ padding: "13px 18px", borderTop: `1px solid ${C.line}`, background: C.strip }}>
-          <Row C={C} k={`Encaissé par LoadQ · ${paid.length} place(s)`} v={money(gross)} />
-          <Row C={C} k={`Frais LoadQ · ${money(fee)} × ${paid.length}`} v={"−" + money(paid.length * fee)} dim />
-          <Row C={C} k="Revient au chauffeur" v={money(Math.max(0, toDriver))} big />
-          <div style={{ fontSize: 11.5, color: C.ink2, lineHeight: 1.5, marginTop: 8 }}>
-            Le frais est <b>pris dans le tarif, non ajouté</b> : une place à {money(car?.fare_cents ?? 3000)} verse
-            {" "}{money(Math.max(0, (car?.fare_cents ?? 3000) - fee))} au chauffeur. L'argent va à LoadQ —
-            jamais dans la main du chauffeur — et lui est versé après le départ.
-          </div>
+          {/* 2026-12-07: for now every payment goes to the driver — say who holds the money. */}
+          {(() => {
+            const sum = (l: Seat[]) => l.reduce((n, s) => n + s.fare_cents, 0);
+            const pd = paid.filter((s) => s.to_driver), pl = paid.filter((s) => !s.to_driver);
+            const fees = paid.reduce((n, s) => n + (s.fee_cents ?? 0), 0);
+            const allDriver = seats.length > 0 && seats.every((s) => s.to_driver || s.status === "paid" && s.method === "credit");
+            return (<>
+              {pd.length > 0 && <Row C={C} k={`Payé à ${driver} · ${pd.length} place(s)`} v={money(sum(pd))} />}
+              {pl.length > 0 && <Row C={C} k={`Payé à LoadQ · ${pl.length} place(s)`} v={money(sum(pl))} />}
+              {owing.length > 0 && <Row C={C} k={`À payer à ${owing.every((s) => s.to_driver) ? driver : "encaisser"} · ${owing.length} place(s)`} v={money(sum(owing))} dim />}
+              {fees > 0 && <Row C={C} k="Frais LoadQ" v={"−" + money(fees)} dim />}
+              {pl.length > 0 && <Row C={C} k="LoadQ versera au chauffeur" v={money(Math.max(0, sum(pl) - fees))} big />}
+              <div style={{ fontSize: 11.5, color: C.ink2, lineHeight: 1.5, marginTop: 8 }}>
+                {allDriver
+                  ? <>Pour le moment, les clients paient <b>{driver}</b> directement — Interac ou comptant. Aucun frais LoadQ.</>
+                  : <>Le frais est <b>pris dans le tarif, non ajouté</b>. Ce qui est payé à LoadQ est versé au chauffeur après le départ.</>}
+              </div>
+            </>);
+          })()}
         </div>
 
         <div style={{ padding: "13px 18px", borderTop: `1px solid ${C.line}` }}>
@@ -591,9 +610,11 @@ export function DepartureReceipt({ receipt, entryId, C, onClose }: {
           <Meta C={C} k="Plaque" v={r.plate ?? "—"} />
         </div>
         <div style={{ padding: "12px 18px" }}>
-          <Row C={C} k={`Encaissé · ${r.seats ?? 0} place(s)`} v={money(r.gross_cents ?? 0)} />
+          <Row C={C} k={`Payé · ${r.paid_seats ?? r.seats ?? 0} place(s)`} v={money(r.gross_cents ?? 0)} />
+          {(r.to_driver_cents ?? 0) > 0 && <Row C={C} k={`Dont payé directement à ${r.driver ?? "le chauffeur"}`} v={money(r.to_driver_cents)} dim />}
+          {(r.owing_cents ?? 0) > 0 && <Row C={C} k={`À encaisser en route par ${r.driver ?? "le chauffeur"}`} v={money(r.owing_cents)} dim />}
           <Row C={C} k="Frais LoadQ" v={"−" + money(r.fee_cents ?? 0)} dim />
-          <Row C={C} k="Versé au chauffeur" v={money(r.net_cents ?? 0)} big />
+          <Row C={C} k="LoadQ versera au chauffeur" v={money(Math.max(0, (r.gross_cents ?? 0) - (r.to_driver_cents ?? 0) - (r.fee_cents ?? 0)))} big />
           <div style={{ fontSize: 11.5, color: C.ink2, marginTop: 7, lineHeight: 1.5 }}>
             Dont {money(r.fee_tax_cents ?? 0)} de {r.tax_label ?? "taxe"} contenue dans le frais.
             Ce montant est figé : changer un réglage plus tard ne le modifiera pas.
