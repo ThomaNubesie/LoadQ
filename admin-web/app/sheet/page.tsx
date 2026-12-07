@@ -410,6 +410,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           <Link href="/rules" style={{ textDecoration: "none", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
             Règlement
           </Link>
+          {/* Loading-time analysis (admins) — up here with the other registers (2026-12-07). */}
+          {me?.is_admin && line && (
+            <span onClick={() => setStatsOpen(true)} title="Temps de chargement — jour, matin / après-midi, heure"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
+              <BarChart3 size={14} /> Analyse
+            </span>)}
           {/* Raffle backup for raffle admins, during registration and the draw (2026-12-05) */}
           {raffle.l && (raffle.l.phase === "checkin" || raffle.l.phase === "draw") && (
             <span onClick={() => setRaffleOpen(true)} style={{ cursor: "pointer", color: "#fff", fontSize: 13.5, fontWeight: 800, padding: "7px 12px", borderRadius: 9, background: "#FF8A1A" }}>
@@ -466,12 +472,6 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
               border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
             <Search size={14} /> Chauffeurs
           </span>
-          {me?.is_admin && line && (
-            <span onClick={() => setStatsOpen(true)} title="Temps de chargement — jour, matin / après-midi, heure"
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
-                border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
-              <BarChart3 size={14} /> Analyse
-            </span>)}
           {/* Sign out on the shared tablet, so the next writer signs in as themselves. */}
           <span onClick={async () => {
               if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
