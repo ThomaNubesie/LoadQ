@@ -29,6 +29,9 @@ export default function AdminTeamScreen() {
   const [tab, setTab] = useState<"staff" | "drivers">("staff");
   const [res, setRes] = useState<any | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Day-by-day breakdown of one person in a period (2026-12-08) — tap a card.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [days, setDays] = useState<Record<string, any[]>>({});
 
   const ago = (m: number) => { const d = new Date(); d.setMonth(d.getMonth() - m); return torontoDay(d); };
   const period: [string, string] | null = mode === "day" ? null
@@ -38,7 +41,7 @@ export default function AdminTeamScreen() {
 
   useEffect(() => {
     if (period && (!valid(period[0]) || !valid(period[1]))) return;
-    setRes(null); setErr(null);
+    setRes(null); setErr(null); setOpenId(null); setDays({});
     const call = period
       ? supabase.rpc("loadq_period_people", { p_from: period[0], p_to: period[1] })
       : supabase.rpc("loadq_day_people", { p_day: day });
@@ -50,6 +53,30 @@ export default function AdminTeamScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, day, year, from, to]);
 
+  const toggle = async (kind: "staff" | "driver", id: string) => {
+    if (!period) return;
+    if (openId === id) return setOpenId(null);
+    setOpenId(id);
+    if (!days[id]) {
+      const { data } = await supabase.rpc("loadq_person_days", { p_kind: kind, p_id: id, p_from: period[0], p_to: period[1] });
+      setDays((m) => ({ ...m, [id]: (data as any)?.ok ? (data as any).days ?? [] : [] }));
+    }
+  };
+  const dayLbl = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(fr ? "fr-CA" : "en-CA", { weekday: "short", day: "numeric", month: "short" });
+  const Days = ({ id, kind }: { id: string; kind: "staff" | "driver" }) => openId !== id ? null : !days[id]
+    ? <ActivityIndicator color={Colors.accent} style={{ marginTop: 8 }} />
+    : <View style={{ marginTop: 10, borderTopWidth: 0.5, borderTopColor: Colors.border }}>
+        {days[id].map((d: any) => (
+          <View key={d.day} style={{ paddingVertical: 7, borderBottomWidth: 0.5, borderBottomColor: Colors.border }}>
+            <Text style={{ fontSize: 12.5, fontWeight: "800", color: Colors.t1, textTransform: "capitalize" }}>{dayLbl(d.day)}</Text>
+            <Text style={{ fontSize: 12, color: Colors.t2, marginTop: 1 }}>
+              {kind === "staff"
+                ? `${hm(d.first_at)} → ${hm(d.last_at)} · ${d.hours} h · ${d.actions} actions · ${d.departures} ${fr ? "départs" : "departures"}${d.cash_cents ? ` · ${fr ? "comptant" : "cash"} ${money(d.cash_cents)}` : ""}`
+                : `${d.lots ?? "—"} · ${fr ? "arrivé" : "arrived"} ${hm(d.first_at)} · ${d.departures} ${fr ? "départ(s)" : "departure(s)"}${d.departed_at ? ` (${d.departed_at})` : ""}${d.avg_load_min != null ? ` · ${d.avg_load_min} min` : ""} · ${d.clients} clients · ${money(d.paid_cents)}${d.owing_cents ? ` · ${fr ? "non payé" : "owed"} ${money(d.owing_cents)}` : ""}`}
+            </Text>
+          </View>))}
+        {days[id].length === 0 && <Text style={s.note}>{fr ? "Aucun jour." : "No days."}</Text>}
+      </View>;
   const staff: any[] = res?.staff ?? []; const drivers: any[] = res?.drivers ?? [];
   const Chip = ({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) => (
     <TouchableOpacity onPress={onPress} style={[s.chip, on && s.chipOn]} activeOpacity={0.8}>
@@ -90,7 +117,7 @@ export default function AdminTeamScreen() {
               <Text style={{ color: Colors.t2 }}>→</Text>
               <TextInput value={to} onChangeText={setTo} placeholder={today} placeholderTextColor={Colors.t3} style={s.input} autoCapitalize="none" />
             </View>)}
-          {period && <Text style={s.note}>{fr ? `Du ${period[0]} au ${period[1]} · un total par personne · tous les lots` : `${period[0]} to ${period[1]} · one total per person · all lots`}</Text>}
+          {period && <Text style={s.note}>{fr ? `Du ${period[0]} au ${period[1]} · un total par personne · tous les lots · touchez une carte pour le détail par jour` : `${period[0]} to ${period[1]} · one total per person · all lots · tap a card for each day`}</Text>}
 
           <View style={{ flexDirection: "row", gap: 7, marginTop: 12 }}>
             <Chip on={tab === "staff"} label={`${fr ? "Équipe" : "Staff"} · ${res ? staff.length : "…"}`} onPress={() => setTab("staff")} />
@@ -101,8 +128,8 @@ export default function AdminTeamScreen() {
           {!err && !res && <ActivityIndicator color={Colors.accent} style={{ marginTop: 20 }} />}
 
           {res && tab === "staff" && staff.map((p) => (
-            <View key={p.id} style={s.card}>
-              <Text style={s.name}>{p.name}</Text>
+            <TouchableOpacity key={p.id} style={s.card} activeOpacity={period ? 0.8 : 1} onPress={() => toggle("staff", p.id)}>
+              <Text style={s.name}>{period ? (openId === p.id ? "▾ " : "▸ ") : ""}{p.name}</Text>
               <View style={s.stats}>
                 {period ? <>
                   <Stat k={fr ? "Jours" : "Days"} v={p.days} /><Stat k={fr ? "Heures" : "Hours"} v={`${p.hours} h`} /><Stat k="Actions" v={p.actions} />
@@ -114,11 +141,12 @@ export default function AdminTeamScreen() {
                   <Stat k={fr ? "Lots" : "Lots"} v={p.lots ?? "—"} />
                 </>}
               </View>
-            </View>))}
+              <Days id={p.id} kind="staff" />
+            </TouchableOpacity>))}
 
           {res && tab === "drivers" && drivers.map((p) => (
-            <View key={p.id} style={s.card}>
-              <Text style={s.name}>{p.name}</Text>
+            <TouchableOpacity key={p.id} style={s.card} activeOpacity={period ? 0.8 : 1} onPress={() => toggle("driver", p.id)}>
+              <Text style={s.name}>{period ? (openId === p.id ? "▾ " : "▸ ") : ""}{p.name}</Text>
               <View style={s.stats}>
                 {period ? <>
                   <Stat k={fr ? "Jours sur une file" : "Days on a line"} v={p.days} /><Stat k={fr ? "Jours avec départ" : "Days departed"} v={p.departure_days} />
@@ -131,7 +159,8 @@ export default function AdminTeamScreen() {
                 <Stat k={fr ? "Clients" : "Clients"} v={p.clients} /><Stat k={fr ? "Payé" : "Paid"} v={money(p.paid_cents)} />
                 <Stat k={fr ? "Non payé" : "Owed"} v={p.owing_cents ? money(p.owing_cents) : "—"} warn={!!p.owing_cents} />
               </View>
-            </View>))}
+              <Days id={p.id} kind="driver" />
+            </TouchableOpacity>))}
           {res && (tab === "staff" ? staff : drivers).length === 0 && <Text style={s.note}>{fr ? "Personne." : "Nobody."}</Text>}
         </ScrollView>
       </KeyboardAvoidingView>
