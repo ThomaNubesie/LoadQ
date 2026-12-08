@@ -475,7 +475,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", background: "#FF8A1A", color: "#fff", borderRadius: 8, padding: "5px 11px", fontWeight: 800 }}>
                 14 h · Mise à jour</span>
             )}
-            {me.is_admin && <AdminCode />}
+            {/* The move code: admins, and people given it (loadq_code_viewer — Yannick Kid, 2026-12-08) */}
+            {(me.is_admin || me.can_code) && <AdminCode />}
             <ThemeSwitch theme={theme} setTheme={setTheme} />
             <RefreshCw size={17} style={{ cursor: "pointer", opacity: busy ? .4 : .9 }} onClick={load} />
             {/* Sign out — top right (2026-12-07), so the next writer signs in as themselves. */}
