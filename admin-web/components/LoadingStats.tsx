@@ -31,14 +31,17 @@ export function LoadingStats({ zone, onClose }: { zone: string; onClose: () => v
   const [err, setErr] = useState<string | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; html: React.ReactNode } | null>(null);
 
+  // Reloads by itself every 10 minutes while open (2026-12-08); also on lot or period change.
+  const [tick, setTick] = useState(0);
+  useEffect(() => { const iv = setInterval(() => setTick((n) => n + 1), 10 * 60_000); return () => clearInterval(iv); }, []);
   useEffect(() => {
-    setRows(null); setErr(null);
+    if (tick === 0) { setRows(null); } setErr(null);
     supabase.rpc("loadq_loading_times", { p_zone: zone, p_days: days }).then(({ data, error }) => {
       if (error || !data?.ok) return setErr(data?.error === "admin_only" ? "Réservé aux admins." : "Chargement impossible — réessayez.");
       setMeta({ zone: data.zone, excluded: Number(data.excluded ?? 0) });
       setRows((data.rows as [string, number, number][]).map(([d, h, m]) => ({ d, h, m, am: h < 12, dow: new Date(d + "T12:00:00").getDay() })));
     });
-  }, [zone, days]);
+  }, [zone, days, tick]);
 
   const hov = (html: React.ReactNode) => ({
     onMouseMove: (e: React.MouseEvent) => setTip({ x: e.clientX, y: e.clientY, html }),
