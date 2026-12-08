@@ -2,7 +2,7 @@
 // « Équipe » — who worked, for the principal admin (Thomas, 2026-12-08). One day (loadq_day_people), or a period
 // — 3 / 6 / 12 months, a calendar year, or any from–to range — with totals per person (loadq_period_people).
 // Two tabs: staff who wrote the sheet, drivers who worked.
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Wordmark } from "@/components/Brand";
 
@@ -30,6 +30,9 @@ export function DayPeople({ onClose }: { onClose: () => void }) {
   const [pdata, setPData] = useState<{ staff: PStaff[]; drivers: PDrv[]; from: string; to: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Day-by-day breakdown of one person in a period (2026-12-08) — tap a row.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [days, setDays] = useState<Record<string, any[]>>({});
   const today = torontoDay();
   const ago = (months: number) => { const d = new Date(); d.setMonth(d.getMonth() - months); return torontoDay(d); };
   const period: [string, string] | null = mode === "day" ? null
@@ -51,8 +54,19 @@ export function DayPeople({ onClose }: { onClose: () => void }) {
         setPData({ staff: d.staff ?? [], drivers: d.drivers ?? [], from: d.from, to: d.to });
       });
     }
+    setOpenId(null); setDays({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, mode, year, from, to]);
+  const toggle = async (kind: "staff" | "driver", id: string) => {
+    if (openId === id) return setOpenId(null);
+    setOpenId(id);
+    if (!days[id] && period) {
+      const { data: d } = await supabase.rpc("loadq_person_days", { p_kind: kind, p_id: id, p_from: period[0], p_to: period[1] });
+      setDays((m) => ({ ...m, [id]: d?.ok ? d.days ?? [] : [] }));
+    }
+  };
+  const dayLbl = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-CA", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const sub = { ...{ padding: "5px 10px", fontSize: 12.5, borderBottom: `1px solid ${GRID}`, whiteSpace: "nowrap" as const, color: INK2 } };
 
   // Copy as a spreadsheet (tab-separated), same as the clients list.
   const copy = async () => {
@@ -102,7 +116,7 @@ export function DayPeople({ onClose }: { onClose: () => void }) {
               <span key={k} onClick={() => setTab(k)} style={{ padding: "7px 14px", borderRadius: 8, fontWeight: 800, fontSize: 13.5, cursor: "pointer",
                 background: tab === k ? INK : "transparent", color: tab === k ? "#fff" : INK2 }}>{l}</span>))}
           </div>
-          <span style={{ fontSize: 12.5, color: INK2 }}>Tous les lots · {period ? `du ${period[0]} au ${period[1]} — un total par personne` : "un jour"}</span>
+          <span style={{ fontSize: 12.5, color: INK2 }}>Tous les lots · {period ? `du ${period[0]} au ${period[1]} — un total par personne ; touchez une ligne pour le détail par jour` : "un jour"}</span>
           <span onClick={copy} style={{ marginLeft: "auto", cursor: "pointer", fontSize: 13, fontWeight: 700, color: INK2, border: `1px solid ${LINE}`, borderRadius: 8, padding: "6px 11px", background: "#fff" }}>
             {copied ? "Copié ✓" : "Copier (tableur)"}</span>
         </div>
@@ -113,19 +127,36 @@ export function DayPeople({ onClose }: { onClose: () => void }) {
             {tab === "staff" ? (
               <table style={{ borderCollapse: "collapse", width: "100%" }}>
                 <thead><tr>{["Nom", "Jours", "Heures", "Actions", "Départs inscrits", "Comptant reçu", "Premier jour", "Dernier jour"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-                <tbody>{pdata.staff.map((s) => (
-                  <tr key={s.id}><td style={{ ...td, fontWeight: 700 }}>{s.name}</td><td style={num}>{s.days}</td><td style={num}>{s.hours} h</td>
+                <tbody>{pdata.staff.map((s) => (<Fragment key={s.id}>
+                  <tr onClick={() => toggle("staff", s.id)} style={{ cursor: "pointer", background: openId === s.id ? "#FFF6EC" : undefined }}>
+                    <td style={{ ...td, fontWeight: 700 }}>{openId === s.id ? "▾" : "▸"} {s.name}</td><td style={num}>{s.days}</td><td style={num}>{s.hours} h</td>
                     <td style={num}>{s.actions}</td><td style={num}>{s.departures}</td><td style={num}>{s.cash_cents ? money(s.cash_cents) : "—"}</td>
-                    <td style={{ ...td, color: INK2 }}>{s.first_day}</td><td style={{ ...td, color: INK2 }}>{s.last_day}</td></tr>))}
+                    <td style={{ ...td, color: INK2 }}>{s.first_day}</td><td style={{ ...td, color: INK2 }}>{s.last_day}</td></tr>
+                  {openId === s.id && (days[s.id] ?? null) === null && <tr><td colSpan={8} style={{ ...sub, paddingLeft: 28 }}>Chargement…</td></tr>}
+                  {openId === s.id && (days[s.id] ?? []).map((d: any) => (
+                    <tr key={d.day} style={{ background: "#FBFAF7" }}>
+                      <td style={{ ...sub, paddingLeft: 28 }}>{dayLbl(d.day)}</td><td style={sub}>{hm(d.first_at)} → {hm(d.last_at)}</td><td style={{ ...sub, textAlign: "right" }}>{d.hours} h</td>
+                      <td style={{ ...sub, textAlign: "right" }}>{d.actions}</td><td style={{ ...sub, textAlign: "right" }}>{d.departures}</td>
+                      <td style={{ ...sub, textAlign: "right" }}>{d.cash_cents ? money(d.cash_cents) : "—"}</td><td colSpan={2} style={sub}>{d.lots ?? ""}</td></tr>))}
+                </Fragment>))}
                   {pdata.staff.length === 0 && <tr><td colSpan={8} style={{ ...td, color: FAINT }}>Personne sur cette période.</td></tr>}</tbody>
               </table>
             ) : (
               <table style={{ borderCollapse: "collapse", width: "100%" }}>
                 <thead><tr>{["Chauffeur", "Jours sur une file", "Jours avec départ", "Départs", "Chargement moyen", "Clients", "Payé", "Non payé"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-                <tbody>{pdata.drivers.map((d) => (
-                  <tr key={d.id}><td style={{ ...td, fontWeight: 700 }}>{d.name}</td><td style={num}>{d.days}</td><td style={{ ...num, fontWeight: 800 }}>{d.departure_days}</td>
+                <tbody>{pdata.drivers.map((d) => (<Fragment key={d.id}>
+                  <tr onClick={() => toggle("driver", d.id)} style={{ cursor: "pointer", background: openId === d.id ? "#FFF6EC" : undefined }}>
+                    <td style={{ ...td, fontWeight: 700 }}>{openId === d.id ? "▾" : "▸"} {d.name}</td><td style={num}>{d.days}</td><td style={{ ...num, fontWeight: 800 }}>{d.departure_days}</td>
                     <td style={num}>{d.departures}</td><td style={num}>{d.avg_load_min != null ? `${d.avg_load_min} min` : "—"}</td><td style={num}>{d.clients}</td>
-                    <td style={num}>{money(d.paid_cents)}</td><td style={{ ...num, color: d.owing_cents ? "#B4801F" : INK }}>{d.owing_cents ? money(d.owing_cents) : "—"}</td></tr>))}
+                    <td style={num}>{money(d.paid_cents)}</td><td style={{ ...num, color: d.owing_cents ? "#B4801F" : INK }}>{d.owing_cents ? money(d.owing_cents) : "—"}</td></tr>
+                  {openId === d.id && (days[d.id] ?? null) === null && <tr><td colSpan={8} style={{ ...sub, paddingLeft: 28 }}>Chargement…</td></tr>}
+                  {openId === d.id && (days[d.id] ?? []).map((x: any) => (
+                    <tr key={x.day} style={{ background: "#FBFAF7" }}>
+                      <td style={{ ...sub, paddingLeft: 28 }}>{dayLbl(x.day)}</td><td style={sub}>{x.lots ?? "—"}</td><td style={sub}>arrivé {hm(x.first_at)}</td>
+                      <td style={{ ...sub, textAlign: "right" }}>{x.departures}{x.departed_at ? ` (${x.departed_at})` : ""}</td>
+                      <td style={{ ...sub, textAlign: "right" }}>{x.avg_load_min != null ? `${x.avg_load_min} min` : "—"}</td><td style={{ ...sub, textAlign: "right" }}>{x.clients}</td>
+                      <td style={{ ...sub, textAlign: "right" }}>{money(x.paid_cents)}</td><td style={{ ...sub, textAlign: "right", color: x.owing_cents ? "#B4801F" : INK2 }}>{x.owing_cents ? money(x.owing_cents) : "—"}</td></tr>))}
+                </Fragment>))}
                   {pdata.drivers.length === 0 && <tr><td colSpan={8} style={{ ...td, color: FAINT }}>Aucun chauffeur sur cette période.</td></tr>}</tbody>
               </table>)}
           </div>)}
