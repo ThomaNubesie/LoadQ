@@ -30,6 +30,7 @@ import { SeatStrip, SeatPanel, DepartureReceipt, type CarSeats } from "@/compone
 import { Departures } from "@/components/Departures";
 import { MeView } from "@/components/MeView";
 import { RaffleTestBanner } from "@/components/RaffleTestBanner";
+import { UndoHistory } from "@/components/UndoHistory";
 import { LoadingStats } from "@/components/LoadingStats";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
@@ -168,6 +169,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [findOpen, setFindOpen] = useState(false);              // driver search → profile
   const [meOpen, setMeOpen] = useState(false);                  // « écrit par » → my profile + history, on top
   const [statsOpen, setStatsOpen] = useState(false);            // admins: loading-time analysis for this lot
+  const [histOpen, setHistOpen] = useState(false);              // principal admin: history + undo
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
   const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
   const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
@@ -439,6 +441,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           <Link href="/rules" style={{ textDecoration: "none", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
             Règlement
           </Link>
+          {/* History with « Annuler » — principal admin only (2026-12-08). */}
+          {raffle.l?.is_lead && line && (
+            <span onClick={() => setHistOpen(true)} title="Historique des actions — annuler"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
+              <Undo2 size={14} /> Historique
+            </span>)}
           {/* Loading-time analysis (admins) — up here with the other registers (2026-12-07). */}
           {me?.is_admin && line && (
             <span onClick={() => setStatsOpen(true)} title="Temps de chargement — jour, matin / après-midi, heure"
@@ -638,6 +646,10 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       {rollOpen && roll && line && <RollCall zone={line.zone_id} dest={line.destination} state={roll}
         onClose={() => setRollOpen(false)} onChanged={load}
         onDone={(m) => { setRollOpen(false); say(m); load(); }} />}
+      {histOpen && line && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
+          <UndoHistory zone={line.zone_id} dest={line.destination} onClose={() => setHistOpen(false)} onChanged={() => load()} />
+        </div>)}
       {statsOpen && line && (
         <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
           <LoadingStats zone={line.zone_id} onClose={() => setStatsOpen(false)} />
