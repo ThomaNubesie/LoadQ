@@ -69,7 +69,8 @@ export function DayPeople({ onClose }: { onClose: () => void }) {
   };
   const DOW = ["L", "M", "M", "J", "V", "S", "D"], DOWF = ["lundis", "mardis", "mercredis", "jeudis", "vendredis", "samedis", "dimanches"];
   const byDow = <T extends { dow?: number[] }>(l: T[]) => sortDow == null ? l : [...l].sort((a, b) => (b.dow?.[sortDow] ?? 0) - (a.dow?.[sortDow] ?? 0));
-  const dowHead = DOW.map((l, i) => (
+  // a function, not a value: `th` is defined further down (building it here crashed the page, 2026-12-08)
+  const dowHead = () => DOW.map((l, i) => (
     <th key={"dow" + i} onClick={(e) => { e.stopPropagation(); setSortDow(sortDow === i ? null : i); }} title={`Trier : qui travaille le plus les ${DOWF[i]}`}
       style={{ ...th, textAlign: "center", cursor: "pointer", color: sortDow === i ? "#fff" : FAINT, background: sortDow === i ? "#FF8A1A" : undefined, padding: "8px 6px" }}>{l}</th>));
   const dowCells = (dow: number[] | undefined, total: number) => (dow ?? [0, 0, 0, 0, 0, 0, 0]).map((n, i) => {
@@ -138,7 +139,7 @@ export function DayPeople({ onClose }: { onClose: () => void }) {
           <div style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: 12, overflowX: "auto" }}>
             {tab === "staff" ? (
               <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                <thead><tr><th style={th}>Nom</th><th style={th}>Jours</th>{dowHead}{["Heures", "Actions", "Départs inscrits", "Comptant reçu", "Premier jour", "Dernier jour"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                <thead><tr><th style={th}>Nom</th><th style={th}>Jours</th>{dowHead()}{["Heures", "Actions", "Départs inscrits", "Comptant reçu", "Premier jour", "Dernier jour"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
                 <tbody>{byDow(pdata.staff).map((s) => (<Fragment key={s.id}>
                   <tr onClick={() => toggle("staff", s.id)} style={{ cursor: "pointer", background: openId === s.id ? "#FFF6EC" : undefined }}>
                     <td style={{ ...td, fontWeight: 700 }}>{openId === s.id ? "▾" : "▸"} {s.name}</td><td style={num}>{s.days}</td>{dowCells(s.dow, s.days)}<td style={num}>{s.hours} h</td>
@@ -155,7 +156,7 @@ export function DayPeople({ onClose }: { onClose: () => void }) {
               </table>
             ) : (
               <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                <thead><tr><th style={th}>Chauffeur</th><th style={th}>Jours sur une file</th>{dowHead}{["Jours avec départ", "Départs", "Chargement moyen", "Clients", "Payé", "Non payé"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                <thead><tr><th style={th}>Chauffeur</th><th style={th}>Jours sur une file</th>{dowHead()}{["Jours avec départ", "Départs", "Chargement moyen", "Clients", "Payé", "Non payé"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
                 <tbody>{byDow(pdata.drivers).map((d) => (<Fragment key={d.id}>
                   <tr onClick={() => toggle("driver", d.id)} style={{ cursor: "pointer", background: openId === d.id ? "#FFF6EC" : undefined }}>
                     <td style={{ ...td, fontWeight: 700 }}>{openId === d.id ? "▾" : "▸"} {d.name}</td><td style={num}>{d.days}</td>{dowCells(d.dow, d.days)}<td style={{ ...num, fontWeight: 800 }}>{d.departure_days}</td>
