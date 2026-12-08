@@ -445,9 +445,10 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
               <BarChart3 size={14} /> Analyse
             </span>)}
           {/* Raffle backup for raffle admins, during registration and the draw (2026-12-05) */}
-          {raffle.l && (raffle.l.phase === "checkin" || raffle.l.phase === "draw") && (
+          {/* Principal admin: the button stays all day (2026-12-08). */}
+          {raffle.l && (raffle.l.phase === "checkin" || raffle.l.phase === "draw" || raffle.l.is_lead) && (
             <span onClick={() => setRaffleOpen(true)} style={{ cursor: "pointer", color: "#fff", fontSize: 13.5, fontWeight: 800, padding: "7px 12px", borderRadius: 9, background: "#FF8A1A" }}>
-              Tirage{raffle.l.phase === "draw" ? " · tirer" : " · inscrire"}
+              Tirage{raffle.l.phase === "draw" ? " · tirer" : raffle.l.phase === "checkin" ? " · inscrire" : " · admin"}
             </span>)}
           <select
             value={line ? `${line.zone_id}|${line.destination}` : ""}
