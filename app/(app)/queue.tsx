@@ -21,6 +21,7 @@ import BottomNav from "../../components/BottomNav";
 import KolisParcels from "../../components/KolisParcels";
 import RaffleBanner from "../../components/RaffleBanner";
 import ProbationCard from "../../components/ProbationCard";
+import RaffleTestBanner from "../../components/RaffleTestBanner";
 import { UrgenceAPI, UrgenceMe } from "../../services/urgence";
 import ParkingButton from "../../components/ParkingButton";
 import ZoneMap from "../../components/ZoneMap";
@@ -947,7 +948,7 @@ export default function QueueScreen() {
       >
         {/* Morning raffle entry (self-hides unless eligible / already raffled) */}
         {/* Probation pie stays on the loading list too (2026-12-06); self-hides once probation ends. */}
-        <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><ProbationCard /><RaffleBanner /></View>
+        <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><RaffleTestBanner /><ProbationCard /><RaffleBanner /></View>
         {/* Kolis: parcel offers for queued drivers (self-hides if none) */}
         <KolisParcels />
         {/* A6: pay for on-street parking while waiting (self-hides if no providers) */}
