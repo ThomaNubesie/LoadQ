@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Alert, Linking, TextInput, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import WorkPattern from "../../components/WorkPattern";
+import { useStrings } from "../../hooks/useStrings";
 import { supabase } from "../../services/supabase";
 import { Colors } from "../../constants/colors";
 import VerifiedBadge from "../../components/VerifiedBadge";
@@ -53,6 +55,7 @@ export default function AdminUserScreen() {
   const insets = useSafeAreaInsets();
   const { id, role } = useLocalSearchParams<{ id: string; role: Role }>();
   const isDriver = role === "driver";
+  const { lang: uiLang } = useStrings(); const fr = uiLang === "fr";
 
   const [user, setUser]         = useState<UserDetail | null>(null);
   const [vehicle, setVehicle]   = useState<{ id: string; plate: string; make: string; model: string; year: number; color: string | null; seats: number } | null>(null);
@@ -370,6 +373,9 @@ export default function AdminUserScreen() {
             {user.blocked && <Text style={[s.chip, s.chipBlocked]}>BLOCKED</Text>}
           </View>
         </View>
+
+        {/* How often and on which weekdays he works (2026-12-08) — same block as the tablet profile */}
+        {isDriver && <WorkPattern driverId={id} fr={fr} />}
 
         <View style={s.card}>
           {editing ? (
