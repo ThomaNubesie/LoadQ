@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { View, Text } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Colors } from "../constants/colors";
@@ -28,7 +28,8 @@ const slice = (a0: number, a1: number) => {
 };
 const ABSENT = "#B9B2A5";
 
-export default function ProbationCard() {
+// memo (2026-12-08): the loading-list screen redraws every second while a car loads; the pie must not.
+export default memo(function ProbationCard() {
   const { t, lang } = useStrings();
   const [p, setP] = useState<RaffleProbation | null>(null);
 
@@ -98,4 +99,4 @@ export default function ProbationCard() {
       </View>
     </View>
   );
-}
+});

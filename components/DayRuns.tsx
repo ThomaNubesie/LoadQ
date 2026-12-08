@@ -2,7 +2,8 @@
 // "driver should be able to select a day to see his loading, passengers who paid etc.").
 // Days come from loadq_my_run_days (last 30 days with departures); a day's runs from loadq_my_runs_on.
 // The driver can still confirm money collected on the way (« Reçu ») on any day shown.
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { supabase } from "../services/supabase";
 import { Colors } from "../constants/colors";
@@ -16,7 +17,7 @@ type Run = { entry_ref: string; zone_id: string | null; destination: string | nu
 const torontoToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });   // YYYY-MM-DD
 const money = (c: number) => `${((c ?? 0) / 100).toFixed(2).replace(".", ",")} $`;
 
-export default function DayRuns({ fr, refreshKey, onLatestZone }: { fr: boolean; refreshKey?: number; onLatestZone?: (zone: string) => void }) {
+export default memo(function DayRuns({ fr, refreshKey, onLatestZone }: { fr: boolean; refreshKey?: number; onLatestZone?: (zone: string) => void }) {
   const today = torontoToday();
   const [days, setDays] = useState<Day[]>([]);
   const [sel, setSel] = useState(today);
@@ -34,6 +35,7 @@ export default function DayRuns({ fr, refreshKey, onLatestZone }: { fr: boolean;
     }
   }, [sel, today, onLatestZone]);
   useEffect(() => { loadDays(); }, [loadDays, refreshKey]);
+  useFocusEffect(useCallback(() => { loadDays(); loadRuns(); }, [loadDays, loadRuns]));   // fresh when My Loading comes back on screen
   useEffect(() => { loadRuns(); }, [loadRuns, refreshKey]);
 
   const label = (d: string) => {
@@ -85,4 +87,4 @@ export default function DayRuns({ fr, refreshKey, onLatestZone }: { fr: boolean;
       ))}
     </View>
   );
-}
+});
