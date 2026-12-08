@@ -8,7 +8,8 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { Wordmark } from "@/components/Brand";
 
-type Client = { person: string; name: string | null; phone: string | null; email: string | null; first_trip: string; last_trip: string;
+type Ride = { at: string; driver: string | null; zone: string | null; destination: string | null };
+type Client = { last_driver?: string | null; rides?: Ride[] | null; person: string; name: string | null; phone: string | null; email: string | null; first_trip: string; last_trip: string;
   trips: number; seats: number; paid_seats: number; paid_cents: number; routes: string | null; receipts: number; clicks: number;
   first_click: string | null; installed_at: string | null; contactable_until: string | null };
 
@@ -37,8 +38,8 @@ export function ClientsView({ onClose }: { onClose?: () => void }) {
 
   // Copy as a spreadsheet (tab-separated): paste straight into Numbers / Excel / Google Sheets.
   const copy = async () => {
-    const head = ["Nom", "Téléphone", "Courriel", "Premier voyage", "Dernier voyage", "Voyages", "Payé", "Reçus", "Clics", "App installée", "Contactable jusqu'au"];
-    const lines = rows.map((c) => [c.name ?? "", fmtPhone(c.phone), c.email ?? "", dte(c.first_trip), dte(c.last_trip), c.trips,
+    const head = ["Nom", "Téléphone", "Courriel", "Premier voyage", "Dernier voyage", "Dernier chauffeur", "Voyages", "Payé", "Reçus", "Clics", "App installée", "Contactable jusqu'au"];
+    const lines = rows.map((c) => [c.name ?? "", fmtPhone(c.phone), c.email ?? "", dte(c.first_trip), dte(c.last_trip), c.last_driver ?? "", c.trips,
       money(c.paid_cents), c.receipts, c.clicks, c.installed_at ? dte(c.installed_at) : "", c.contactable_until ?? ""].join("\t"));
     const text = [head.join("\t"), ...lines].join("\n");
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* ignore */ }
@@ -90,6 +91,15 @@ export function ClientsView({ onClose }: { onClose?: () => void }) {
                   <div style={{ fontSize: 12.5, color: FAINT, marginTop: 2 }}>
                     {(c.routes ?? "").replace(/→ (\w+)/g, (_m, d) => `→ ${DEST[d] ?? d}`)}
                   </div>
+                  {/* Which driver carried the client (2026-12-08) — newest trip first */}
+                  {(c.rides ?? []).length > 0 && (
+                    <div style={{ fontSize: 13, color: INK, marginTop: 4, display: "grid", gap: 2 }}>
+                      {(c.rides ?? []).slice(0, 5).map((r, i) => (
+                        <div key={i}><span style={{ color: FAINT }}>{dte(r.at)} · </span>
+                          Chauffeur : <b>{r.driver ?? "—"}</b>
+                          <span style={{ color: FAINT }}> · {r.zone ?? "?"} → {DEST[r.destination ?? ""] ?? r.destination ?? "?"}</span></div>))}
+                      {(c.rides ?? []).length > 5 && <div style={{ color: FAINT }}>+ {(c.rides ?? []).length - 5} autre(s) voyage(s)</div>}
+                    </div>)}
                 </div>
                 <div style={{ fontSize: 12.5, color: INK2, textAlign: "right", flex: "0 0 auto" }}>
                   <div><b style={{ color: INK }}>{c.trips}</b> voyage{c.trips > 1 ? "s" : ""} · {money(c.paid_cents)}</div>
