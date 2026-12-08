@@ -452,7 +452,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           {raffle.l?.is_lead && (
             <span onClick={() => setPeopleOpen(true)} title="Qui a travaillé tel jour — équipe et chauffeurs"
               style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
-              <UserRound size={14} /> Équipe du jour
+              <UserRound size={14} /> Équipe
             </span>)}
           {/* Loading-time analysis (admins) — up here with the other registers (2026-12-07). */}
           {me?.is_admin && line && (
