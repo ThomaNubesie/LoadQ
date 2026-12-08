@@ -104,6 +104,17 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
     if (action) setProbMsg({ t: "✓ Enregistré." });
   };
   useEffect(() => { loadProb(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [driverId]);
+  // « Parti » blocks (2026-12-08): 8 hours off a lot; only the principal admin lifts one early.
+  const [parti, setParti] = useState<{ zone_id: string; zone: string | null; until: string; by: string | null; note: string | null }[]>([]);
+  const [partiMsg, setPartiMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  const loadParti = () => supabase.rpc("loadq_driver_parti", { p_driver: driverId }).then(({ data }) => setParti(Array.isArray(data) ? data : []));
+  useEffect(() => { loadParti(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [driverId]);
+  const liftParti = async (zone: string) => {
+    if (!await ask.confirm("Lever le blocage ? Il pourra revenir sur la file de ce lot tout de suite.", { ok: "Lever le blocage" })) return;
+    const { data } = await supabase.rpc("loadq_list_parti_cancel", { p_driver: driverId, p_zone: zone });
+    setPartiMsg(data?.ok ? { t: "✓ Blocage levé." } : { t: data?.error === "lead_only" ? "Seul l'administrateur principal peut lever ce blocage." : "Échec.", bad: true });
+    loadParti();
+  };
   const [ottMsg, setOttMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [ottBusy, setOttBusy] = useState(false);
   const [vid, setVid] = useState<string | null>(null);
@@ -257,6 +268,16 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
               })}
             </div>
             {ottMsg && <div style={{ marginTop: 7, fontSize: 13.5, fontWeight: 700, color: ottMsg.bad ? "#C62828" : "#1F8A4C" }}>{ottMsg.t}</div>}
+
+            {parti.map((x) => (
+              <div key={x.zone_id + x.until} style={{ marginTop: 18, border: "1.5px solid #C6282855", borderRadius: 12, padding: 12, background: "#FDF4F1" }}>
+                <div style={{ ...lab, margin: 0, fontSize: 12.5, color: "#15171C" }}>PARTI — {x.zone ?? x.zone_id}</div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "#C62828", marginTop: 5 }}>
+                  Ne peut pas revenir sur la file avant {new Date(x.until).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}</div>
+                <div style={{ fontSize: 13, color: "#59616E", marginTop: 3 }}>Marqué parti{x.by ? ` par ${x.by}` : ""}{x.note ? ` · ${x.note}` : ""}</div>
+                {full && <span onClick={() => liftParti(x.zone_id)} style={{ ...pill("#15171C"), marginTop: 10 }}>Lever le blocage</span>}
+                {partiMsg && <div style={{ marginTop: 7, fontSize: 13.5, fontWeight: 700, color: partiMsg.bad ? "#C62828" : "#1F8A4C" }}>{partiMsg.t}</div>}
+              </div>))}
 
             {prob?.p && (() => {
               const p = prob.p; const day = (x: string) => new Date(x).toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long" });

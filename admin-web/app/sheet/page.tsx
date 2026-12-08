@@ -35,7 +35,7 @@ import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
 import {
   Search, X, ArrowLeftRight, ArrowUpDown, Undo2, LogOut, RefreshCw, KeyRound,
   UserPlus, ShieldAlert, WifiOff, Camera, Check, Sun, SunMoon, Moon,
-  UserRound, Phone, UserX, UserCheck, CreditCard, Siren, BarChart3,
+  UserRound, Phone, UserX, UserCheck, CreditCard, Siren, BarChart3, Timer, Trash2,
 } from "lucide-react";
 
 // Three themes, chosen on the tablet and remembered there. A parking lot at
@@ -277,32 +277,60 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
 
   const nextPos = (rows.reduce((m, r) => Math.max(m, r.position), 0) || 0) + 1;
 
+  // « Parti » (Thomas, 2026-12-08): one button, whether he left with passengers or without.
+  // Either way he cannot rejoin THIS lot for 8 hours (database) — only the principal admin can put him back.
   const depart = async (r: Row) => {
-    // Money first. An unpaid seat may leave once its method (Interac / Comptant) is chosen — the
-    // driver collects on the way (2026-12-06). A seat with no method: open the seats panel.
     const car = seats.get(r.entry_id);
     const unmarked = car?.seats.filter((s) => s.status !== "paid" && !s.pay_intent).length ?? 0;
     if (unmarked > 0) { setSeatFor(r); return say(`${unmarked} place(s) sans mode de paiement — choisissez Interac ou Comptant.`, { bad: true }); }
+    const live = car?.seats.length ?? 0;
     const owing = car?.seats.filter((s) => s.status !== "paid").length ?? 0;
-
-    if (!await ask.confirm(`Rayer ${r.name} ? Cela le marque comme parti.${owing ? `\n\n${owing} place(s) non payée(s) — le chauffeur encaisse en route.` : ""}`)) return;
+    const back = new Date(Date.now() + 8 * 3600_000).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" });
+    if (!await ask.confirm(
+      `${r.name} est parti ${live ? `avec ${live} client(s)` : "sans passagers"} ?\n\n` +
+      `Il ne pourra pas revenir sur la file de ce lot avant ${back} (8 h).` +
+      (owing ? `\n${owing} place(s) non payée(s) — encaissées en route.` : ""), { ok: "Parti" })) return;
     setBusy(true);
-    const paid = car?.seats.length;   // every live seat travels, paid or collected en route
-    const { data } = await supabase.rpc("loadq_list_depart",
-      paid ? { p_entry: r.entry_id, p_seats: paid } : { p_entry: r.entry_id });
+    let data: any;
+    if (live === 0) {
+      ({ data } = await supabase.rpc("loadq_list_parti", { p_entry: r.entry_id, p_note: null }));
+      // passengers boarded through the app (no sheet seats): that is a departure
+      if (data?.error === "passengers_aboard") ({ data } = await supabase.rpc("loadq_list_depart", { p_entry: r.entry_id }));
+    } else {
+      ({ data } = await supabase.rpc("loadq_list_depart", { p_entry: r.entry_id, p_seats: live }));
+    }
     setBusy(false);
     if (!data?.ok) return say(err(data?.error), { bad: true });
     await load();
-    if (paid) { setReceipt({ r: data.receipt, entry: r.entry_id }); return; }
-    const u = data.undo;
-    say(`${r.name} — parti`, {
+    if (live) { setReceipt({ r: data.receipt, entry: r.entry_id }); return; }
+    say(`${r.name} — parti (retour possible à ${back})`, {
+      // A mis-tap: the writer who marked it may lift it within 2 minutes, then he goes back where he was.
       undo: async () => {
-        await supabase.rpc("loadq_list_add", {
-          p_zone: u.zone, p_dest: u.dest, p_driver: u.driver_id, p_vehicle: u.vehicle_id, p_pos: u.position,
-        });
+        const c = await supabase.rpc("loadq_list_parti_cancel", { p_driver: r.driver_id, p_zone: line!.zone_id });
+        if (!c.data?.ok) { setToast(null); return say(err(c.data?.error), { bad: true }); }
+        await supabase.rpc("loadq_list_add", { p_zone: line!.zone_id, p_dest: line!.destination, p_driver: r.driver_id, p_vehicle: null, p_pos: r.position });
         setToast(null); load();
       },
     });
+  };
+
+  // « Supprimer » — the row was a mistake: gone, nothing recorded, he may rejoin at once.
+  const remove = async (r: Row) => {
+    if (!await ask.confirm(`Supprimer ${r.name} de la file ?\n\nÀ utiliser pour une erreur d'inscription : rien n'est enregistré contre lui et il peut revenir tout de suite.`, { ok: "Supprimer" })) return;
+    const { data } = await supabase.rpc("loadq_list_delete", { p_entry: r.entry_id });
+    if (!data?.ok) return say(err(data?.error), { bad: true });
+    say(`${r.name} supprimé de la file.`); load();
+  };
+
+  // « + Temps » on the loading car: moves his timer, the close watchdog and the sheet together.
+  const addTime = async (r: Row) => {
+    const v = await askPrompt(`Temps de chargement pour ${r.name}.\nMinutes à ajouter (ex. 15), ou à retirer (ex. -10) :`, "15");
+    if (v === null) return;
+    const n = parseInt(v.replace(/[^0-9-]/g, ""), 10);
+    if (!n) return say(err("no_minutes"), { bad: true });
+    const { data } = await supabase.rpc("loadq_list_add_time", { p_entry: r.entry_id, p_minutes: n });
+    if (!data?.ok) return say(err(data?.error), { bad: true });
+    say(`${r.name} — ${n > 0 ? "+" : ""}${n} min de chargement.`); load();
   };
 
   // Switching two drivers around is two taps, not a typed number: tap ⇄ on one
@@ -575,8 +603,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                       onClick={() => r.urgence ? cancelUrgence(r) : setUrgFor({ driver_id: r.driver_id, name: r.name, position: r.position })}
                       disabled={!online}><Siren size={17} /></IconBtn>
                   )}
+                  {r.status === "loading" && (
+                    <IconBtn title="Ajouter ou retirer du temps de chargement" label="+ Temps" onClick={() => addTime(r)} disabled={!online}><Timer size={17} /></IconBtn>)}
                   <IconBtn title="Absent — le retirer de la liste" label="Absent" onClick={() => markAbsent(r)} disabled={!online}><UserX size={17} /></IconBtn>
-                  <IconBtn title="Rayer (parti)" label="Parti" danger onClick={() => depart(r)} disabled={!online}><X size={19} /></IconBtn>
+                  <IconBtn title="Supprimer — inscrit par erreur, peut revenir tout de suite" label="Supprimer" onClick={() => remove(r)} disabled={!online}><Trash2 size={17} /></IconBtn>
+                  <IconBtn title="Parti — avec ou sans passagers ; pas de retour à ce lot avant 8 h" label="Parti" danger onClick={() => depart(r)} disabled={!online}><X size={19} /></IconBtn>
                 </div>
               </div>
             );
@@ -769,7 +800,7 @@ function AddRow({ line, nextPos, disabled, onAdded, onNew, onUrgence }: {
   const add = async (h: Hit, vehicleId?: string) => {
     if (!h.has_car) return onAdded(`${h.name} n'a pas de voiture enregistrée.`, true);
     setBusy(true);
-    const { data } = await supabase.rpc("loadq_list_add", {
+    const { data, error: addErr } = await supabase.rpc("loadq_list_add", {
       p_zone: line.zone_id, p_dest: line.destination, p_driver: h.driver_id,
       // null = the database puts them at the END of the line as it stands now. Never send the
       // tablet's own guess: if the list had not loaded yet it was "0 + 1" and the driver went to
@@ -778,6 +809,8 @@ function AddRow({ line, nextPos, disabled, onAdded, onNew, onUrgence }: {
     });
     setBusy(false); setQ(""); setHits([]); setSearched(false);
     box.current?.focus();
+    // 2026-12-08: a driver marked « Parti » is refused for 8 hours (database) — show its reason as is.
+    if (addErr) return onAdded(addErr.message?.startsWith("Parti de ce lot") ? `${h.name} — ${addErr.message.split(" / ")[0]}` : err(), true);
     if (!data?.ok) return onAdded(data?.error === "already_queued" ? `${h.name} est déjà en file.` : err(data?.error), true);
     onAdded(`${h.name} ajouté au #${data.position}`);
   };
@@ -1385,6 +1418,16 @@ function err(code?: string) {
     same_entry: "Choisissez deux voitures différentes.",
     not_found: "Introuvable.",
     rejected: "Refusé par le système.",
+    seats_taken: "Impossible : des places sont prises dans cette voiture.",
+    seats_claimed: "Impossible : un passager a réservé une place dans cette voiture.",
+    already_ended: "Ce chauffeur n'est plus sur la file.",
+    not_loading: "Cette voiture n'est pas en chargement.",
+    no_minutes: "Indiquez un nombre de minutes.",
+    too_many_minutes: "240 minutes au maximum.",
+    would_expire: "Impossible : son temps serait déjà écoulé.",
+    lead_only: "Seul l'administrateur principal peut lever ce blocage.",
+    no_parti: "Aucun blocage en cours.",
+    unmarked_seats: "Choisissez Interac ou Comptant pour chaque place non payée.",
   };
   return m[code ?? ""] ?? "Une erreur est survenue. Réessayez.";
 }
