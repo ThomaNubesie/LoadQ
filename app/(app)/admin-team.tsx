@@ -31,6 +31,8 @@ export default function AdminTeamScreen() {
   const [err, setErr] = useState<string | null>(null);
   // Day-by-day breakdown of one person in a period (2026-12-08) — tap a card.
   const [openId, setOpenId] = useState<string | null>(null);
+  // Who works on which weekday (2026-12-08): sort by a weekday — 0 = Monday … 6 = Sunday.
+  const [sortDow, setSortDow] = useState<number | null>(null);
   const [days, setDays] = useState<Record<string, any[]>>({});
 
   const ago = (m: number) => { const d = new Date(); d.setMonth(d.getMonth() - m); return torontoDay(d); };
@@ -77,7 +79,23 @@ export default function AdminTeamScreen() {
           </View>))}
         {days[id].length === 0 && <Text style={s.note}>{fr ? "Aucun jour." : "No days."}</Text>}
       </View>;
-  const staff: any[] = res?.staff ?? []; const drivers: any[] = res?.drivers ?? [];
+  const byDow = (l: any[]) => sortDow == null || !period ? l : [...l].sort((a, b) => (b.dow?.[sortDow] ?? 0) - (a.dow?.[sortDow] ?? 0));
+  const staff: any[] = byDow(res?.staff ?? []); const drivers: any[] = byDow(res?.drivers ?? []);
+  const DL = fr ? ["L", "M", "M", "J", "V", "S", "D"] : ["M", "T", "W", "T", "F", "S", "S"];
+  const DowStrip = ({ dow }: { dow?: number[] }) => {
+    if (!period || !dow) return null;
+    const max = Math.max(1, ...dow);
+    return (
+      <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
+        {dow.map((n, i) => (
+          <View key={i} style={{ flex: 1, alignItems: "center", borderRadius: 6, paddingVertical: 4,
+            backgroundColor: n ? `rgba(255,138,26,${(0.18 + 0.82 * n / max).toFixed(2)})` : Colors.cardAlt,
+            borderWidth: sortDow === i ? 2 : 0, borderColor: Colors.accentWarm }}>
+            <Text style={{ fontSize: 9.5, fontWeight: "800", color: n / max > 0.6 ? "#fff" : Colors.t3 }}>{DL[i]}</Text>
+            <Text style={{ fontSize: 12.5, fontWeight: "900", color: n / max > 0.6 ? "#fff" : n ? Colors.t1 : Colors.t3 }}>{n || "·"}</Text>
+          </View>))}
+      </View>);
+  };
   const Chip = ({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) => (
     <TouchableOpacity onPress={onPress} style={[s.chip, on && s.chipOn]} activeOpacity={0.8}>
       <Text style={[s.chipTxt, on && { color: "#fff" }]}>{label}</Text>
@@ -119,6 +137,14 @@ export default function AdminTeamScreen() {
             </View>)}
           {period && <Text style={s.note}>{fr ? `Du ${period[0]} au ${period[1]} · un total par personne · tous les lots · touchez une carte pour le détail par jour` : `${period[0]} to ${period[1]} · one total per person · all lots · tap a card for each day`}</Text>}
 
+          {period && (
+            <View style={{ marginTop: 10 }}>
+              <Text style={s.note}>{fr ? "Trier par jour de la semaine :" : "Sort by weekday:"}</Text>
+              <View style={{ flexDirection: "row", gap: 5, marginTop: 5 }}>
+                {(fr ? ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]).map((l, i) =>
+                  <Chip key={l} on={sortDow === i} label={l} onPress={() => setSortDow(sortDow === i ? null : i)} />)}
+              </View>
+            </View>)}
           <View style={{ flexDirection: "row", gap: 7, marginTop: 12 }}>
             <Chip on={tab === "staff"} label={`${fr ? "Équipe" : "Staff"} · ${res ? staff.length : "…"}`} onPress={() => setTab("staff")} />
             <Chip on={tab === "drivers"} label={`${fr ? "Chauffeurs" : "Drivers"} · ${res ? drivers.length : "…"}`} onPress={() => setTab("drivers")} />
@@ -141,6 +167,7 @@ export default function AdminTeamScreen() {
                   <Stat k={fr ? "Lots" : "Lots"} v={p.lots ?? "—"} />
                 </>}
               </View>
+              <DowStrip dow={p.dow} />
               <Days id={p.id} kind="staff" />
             </TouchableOpacity>))}
 
@@ -159,6 +186,7 @@ export default function AdminTeamScreen() {
                 <Stat k={fr ? "Clients" : "Clients"} v={p.clients} /><Stat k={fr ? "Payé" : "Paid"} v={money(p.paid_cents)} />
                 <Stat k={fr ? "Non payé" : "Owed"} v={p.owing_cents ? money(p.owing_cents) : "—"} warn={!!p.owing_cents} />
               </View>
+              <DowStrip dow={p.dow} />
               <Days id={p.id} kind="driver" />
             </TouchableOpacity>))}
           {res && (tab === "staff" ? staff : drivers).length === 0 && <Text style={s.note}>{fr ? "Personne." : "Nobody."}</Text>}
