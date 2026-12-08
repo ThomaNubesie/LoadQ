@@ -91,6 +91,12 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   // Voyages open over the profile, inside the sheet (2026-12-06) — no page change.
   const [voyOpen, setVoyOpen] = useState(false);
   const [ott, setOtt] = useState<{ ottawa: boolean; manual: boolean | null; auto: boolean } | null>(null);
+  // How often and on which weekdays he works (2026-12-08) — same counting as « Équipe ».
+  const [work, setWork] = useState<{ days: number; departure_days: number; departures: number; dow: number[]; recent: string[] | null } | null>(null);
+  const [workBack, setWorkBack] = useState(90);
+  useEffect(() => {
+    supabase.rpc("loadq_driver_work_pattern", { p_driver: driverId, p_days: workBack }).then(({ data }) => setWork(data?.ok ? data : null));
+  }, [driverId, workBack]);
   // Raffle probation (2026-12-06): any writer sees it; an admin sets the end date or waives it.
   type Prob = { in_probation: boolean; waived: boolean; shortened: boolean; ends_at: string; days_left: number; days_total: number; signed_up_at: string;
     days_departed?: number; days_at_lot?: number; days_absent?: number; trips?: number; day_kinds?: string[] };
@@ -268,6 +274,37 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
               })}
             </div>
             {ottMsg && <div style={{ marginTop: 7, fontSize: 13.5, fontWeight: 700, color: ottMsg.bad ? "#C62828" : "#1F8A4C" }}>{ottMsg.t}</div>}
+
+            {work && (() => {
+              const L = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"], max = Math.max(1, ...work.dow);
+              const top = work.dow.map((n, i) => [n, i] as [number, number]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, 2);
+              return (
+                <div style={{ marginTop: 18, border: "1.5px solid #D5DAE1", borderRadius: 12, padding: 12 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div style={{ ...lab, margin: 0, fontSize: 12.5, color: "#15171C", flex: 1 }}>TRAVAIL — QUELS JOURS</div>
+                    {[30, 90, 365].map((d) => (
+                      <span key={d} onClick={() => setWorkBack(d)} style={{ cursor: "pointer", fontSize: 12, fontWeight: 800, padding: "4px 9px", borderRadius: 7,
+                        background: workBack === d ? "#15171C" : "#F0F1F3", color: workBack === d ? "#fff" : "#4A5260" }}>{d === 365 ? "12 mois" : `${d} j`}</span>))}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: "#3A4150", marginTop: 6 }}>
+                    <b>{work.days}</b> jour{work.days > 1 ? "s" : ""} sur une file · <b>{work.departure_days}</b> avec départ · {work.departures} départ{work.departures > 1 ? "s" : ""}
+                    {top.length > 0 && <> · surtout les <b>{top.map(([, i]) => ["lundis", "mardis", "mercredis", "jeudis", "vendredis", "samedis", "dimanches"][i]).join(" et ")}</b></>}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, alignItems: "end", height: 86, marginTop: 10 }}>
+                    {work.dow.map((n, i) => (
+                      <div key={i} title={`${n} ${L[i].toLowerCase()}.`} style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", height: "100%" }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 800, color: "#15171C" }}>{n || ""}</span>
+                        <div style={{ width: "70%", height: `${Math.max(n ? 6 : 2, (n / max) * 60)}px`, background: n ? "#FF8A1A" : "#E3E6EB", borderRadius: "4px 4px 0 0" }} />
+                      </div>))}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, borderTop: "1px solid #D5DAE1", paddingTop: 3 }}>
+                    {L.map((l) => <span key={l} style={{ textAlign: "center", fontSize: 11.5, color: "#6B7380", fontWeight: 700 }}>{l}</span>)}
+                  </div>
+                  {work.recent && work.recent.length > 0 && (
+                    <div style={{ fontSize: 12, color: "#6B7380", marginTop: 8 }}>Derniers jours : {work.recent.slice(0, 10).map((d) =>
+                      new Date(d + "T12:00:00").toLocaleDateString("fr-CA", { weekday: "short", day: "numeric", month: "short" })).join(" · ")}</div>)}
+                </div>);
+            })()}
 
             {parti.map((x) => (
               <div key={x.zone_id + x.until} style={{ marginTop: 18, border: "1.5px solid #C6282855", borderRadius: 12, padding: 12, background: "#FDF4F1" }}>
