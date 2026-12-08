@@ -29,6 +29,7 @@ import { getVehicleImageUrl } from "@/lib/vehicleImage";
 import { SeatStrip, SeatPanel, DepartureReceipt, type CarSeats } from "@/components/Seats";
 import { Departures } from "@/components/Departures";
 import { MeView } from "@/components/MeView";
+import { RaffleTestBanner } from "@/components/RaffleTestBanner";
 import { LoadingStats } from "@/components/LoadingStats";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
@@ -492,6 +493,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           </div>
         </div>
 
+        <RaffleTestBanner />
         <div style={{ padding: "9px 18px", background: C.strip, borderBottom: `1px solid ${C.ruleSoft}`, fontSize: 13.5, color: C.ink2, display: "flex", gap: 18, flexWrap: "wrap" }}>
           <span><b style={{ color: C.ink }}>{rows.length}</b> voitures</span>
           <span><b style={{ color: C.ink }}>{rows.reduce((a, r) => a + (r.seats ?? 0), 0)}</b> places</span>
