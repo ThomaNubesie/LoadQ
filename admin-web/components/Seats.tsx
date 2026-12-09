@@ -97,9 +97,26 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const [rName, setRName] = useState(""); const [rPhone, setRPhone] = useState("");
   // How the customer pays, chosen at registration (2026-12-05): only Interac sends the instructions.
   const [payIntent, setPayIntent] = useState<"interac" | "cash" | null>(null);
+  // Known clients fill in as you type (2026-12-08): name or phone → loadq_customer_search.
+  const [sugg, setSugg] = useState<{ id: string; name: string; phone: string | null; email: string | null; trips: number }[]>([]);
+  const [picked, setPicked] = useState(false);
+  useEffect(() => {
+    if (adding === null || kind !== "passenger" || picked) { setSugg([]); return; }
+    const d = phone.replace(/\D/g, "");
+    const q = d.length >= 3 ? d : name.trim();
+    if (q.length < 2) { setSugg([]); return; }
+    const tm = setTimeout(async () => {
+      const { data } = await supabase.rpc("loadq_customer_search", { p_q: q, p_limit: 5 });
+      setSugg(Array.isArray(data) ? data : []);
+    }, 200);
+    return () => clearTimeout(tm);
+  }, [name, phone, kind, adding, picked]);
+  const pick = (c: { name: string; phone: string | null; email: string | null }) => {
+    setName(c.name); if (c.phone) setPhone(c.phone); if (c.email) setEmail(c.email); setSugg([]); setPicked(true);
+  };
   // Customer card + move to another driver (2026-12-03).
   const [custFor, setCustFor] = useState<string | null>(null);
-  const resetForm = () => { setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setPayIntent(null); };
+  const resetForm = () => { setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setPayIntent(null); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
@@ -332,9 +349,18 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                   ))}
                 </div>
                 {kind === "passenger" ? (<>
-                  <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du passager · Passenger name" style={inp(C)} />
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone · Phone"
+                  <input autoFocus value={name} onChange={(e) => { setName(e.target.value); setPicked(false); }} placeholder="Nom du passager · Passenger name" style={inp(C)} />
+                  <input value={phone} onChange={(e) => { setPhone(e.target.value); setPicked(false); }} placeholder="Téléphone · Phone"
                     inputMode="tel" style={{ ...inp(C), marginTop: 7 }} />
+                  {sugg.length > 0 && (
+                    <div style={{ marginTop: 6, border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden", background: C.sheet }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: C.faint, padding: "6px 10px 2px" }}>CLIENT CONNU · KNOWN CLIENT — touchez pour remplir</div>
+                      {sugg.map((c) => (
+                        <div key={c.id} onClick={() => pick(c)} style={{ padding: "8px 10px", borderTop: `1px solid ${C.ruleSoft}`, cursor: "pointer" }}>
+                          <b>{c.name}</b>
+                          <span style={{ color: C.ink2, fontSize: 13 }}> · {(c.phone ?? "").replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")}{c.email ? ` · ${c.email}` : ""} · {c.trips} voyage{c.trips > 1 ? "s" : ""}</span>
+                        </div>))}
+                    </div>)}
                   <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Courriel · Email"
                     inputMode="email" type="email" autoCapitalize="none" style={{ ...inp(C), marginTop: 7 }} />
                 </>) : (<>

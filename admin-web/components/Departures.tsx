@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ask } from "@/components/Ask";
 import { CustomerCard } from "@/components/CustomerCard";
+import { Contact } from "@/components/Contact";
 import { money, errText } from "@/components/Seats";
 import { Bus, ChevronDown, ChevronRight } from "lucide-react";
 
@@ -115,7 +116,7 @@ export function Departures({ zone, dest, C, version, onChanged }: {
                         style={{ fontWeight: 700, cursor: r.editable ? "pointer" : "default", textDecoration: r.editable ? "underline" : "none",
                           textDecorationColor: C.line, textUnderlineOffset: 3 }}>{who(s)}</span>
                       {s.kind === "parcel" && <span style={{ fontSize: 10, fontWeight: 800, color: "#fff", background: "#8A5A14", borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>COLIS</span>}
-                      {s.phone && <a href={`tel:${s.phone}`} style={{ marginLeft: 8, fontSize: 12.5, color: C.ink2, textDecoration: "none" }}>☎ {s.phone}</a>}
+                      {s.phone && <span style={{ marginLeft: 8 }}><Contact phone={s.phone} size={12.5} /></span>}
                       <div style={{ fontSize: 12, marginTop: 1, color: s.status === "paid" ? C.green : C.amber, fontWeight: 700 }}>
                         {paidLabel(s, r.driver)} · {money(s.fare_cents)} · <code style={{ color: C.ink2, fontWeight: 500 }}>{s.reference}</code>
                       </div>

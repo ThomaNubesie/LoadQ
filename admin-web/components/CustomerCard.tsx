@@ -5,6 +5,8 @@
 import { useEffect, useState } from "react";
 import { X, ArrowRightLeft } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { Contact } from "@/components/Contact";
+import { CustomerProfile } from "@/components/CustomerProfile";
 
 type Pal = { ink: string; ink2: string; faint: string; line: string; sheet: string; strip: string; green: string; red: string; amber: string };
 type Target = { departed?: boolean; entry_id: string; position: number; status: string; driver: string; car: string | null; color: string | null; plate: string | null; free: number };
@@ -22,6 +24,7 @@ const ERR: Record<string, string> = {
 
 export function CustomerCard({ seatId, C, onClose, onMoved }: { seatId: string; C: Pal; onClose: () => void; onMoved: (msg: string) => void }) {
   const [d, setD] = useState<any>(null);
+  const [profileId, setProfileId] = useState<string | null>(null);   // « Profil complet » (2026-12-08)
   const [targets, setTargets] = useState<Target[] | null>(null);
   const [pick, setPick] = useState<Target | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,9 +92,12 @@ export function CustomerCard({ seatId, C, onClose, onMoved }: { seatId: string; 
         </div>
         {s && (
           <div style={{ padding: "8px 16px 14px" }}>
-            {row("Téléphone", fmtPhone(s.phone))}
-            {row("Courriel", s.email)}
-            {s.kind === "parcel" && row("Destinataire", `${s.recipient_name ?? "?"}${s.recipient_phone ? " · " + fmtPhone(s.recipient_phone) : ""}`)}
+            {profileId && <CustomerProfile id={profileId} onClose={() => setProfileId(null)} />}
+            {(s.phone || s.email) && row("Contact", <Contact phone={s.phone} email={s.email} />)}
+            {s.kind !== "parcel" && (
+              <span onClick={async () => { const { data: cid } = await supabase.rpc("loadq_customer_for_seat", { p_seat: seatId }); if (cid) setProfileId(cid as string); }}
+                style={{ display: "inline-block", margin: "6px 0 4px", cursor: "pointer", fontWeight: 800, fontSize: 13, color: "#1D4ED8" }}>Profil complet du client ›</span>)}
+            {s.kind === "parcel" && row("Destinataire", <>{s.recipient_name ?? "?"} <Contact phone={s.recipient_phone} /></>)}
             {row(s.seat_nos?.length > 1 ? "Places" : "Place", (s.seat_nos ?? []).join(", "))}
             {row("Paiement", s.status === "paid"
               ? `Payé${s.to_driver && s.driver ? ` à ${s.driver}` : ""} ${PAY[s.method] ?? ""} · ${money(s.fare_cents * (s.seat_nos?.length ?? 1))}`

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { Wordmark } from "@/components/Brand";
+import { Contact } from "@/components/Contact";
 
 type SeatRow = { seat_no: number; kind: "passenger" | "parcel"; name: string | null; phone: string | null; email: string | null;
   recipient_name: string | null; recipient_phone: string | null; status: string; method: string | null; fare_cents: number; reference: string };
@@ -88,11 +89,11 @@ export function VoyagesView({ driverId, onClose }: { driverId?: string | null; o
                     <div style={{ flex: 1, minWidth: 0, fontSize: 13.5 }}>
                       <div style={{ fontWeight: 700 }}>
                         {s.kind === "parcel" && <span style={{ fontSize: 10, fontWeight: 800, color: "#fff", background: PARCEL, borderRadius: 5, padding: "1.5px 6px", marginRight: 6 }}>COLIS</span>}
-                        {s.name ?? "—"}{s.phone && <span style={{ fontWeight: 500, color: INK2 }}> · {fmtPhone(s.phone)}</span>}
+                        {s.name ?? "—"}{s.phone && <span style={{ marginLeft: 8 }}><Contact phone={s.phone} size={12.5} /></span>}
                       </div>
                       {s.kind === "parcel"
-                        ? <div style={{ color: PARCEL, fontWeight: 700 }}>→ {s.recipient_name ?? "?"}{s.recipient_phone ? ` · ${fmtPhone(s.recipient_phone)}` : ""}</div>
-                        : s.email ? <div style={{ color: INK2, overflowWrap: "anywhere" }}>{s.email}</div> : null}
+                        ? <div style={{ color: PARCEL, fontWeight: 700 }}>→ {s.recipient_name ?? "?"} <Contact phone={s.recipient_phone} size={12.5} color={PARCEL} /></div>
+                        : s.email ? <div><Contact email={s.email} size={12.5} /></div> : null}
                     </div>
                     <div style={{ fontSize: 12, color: s.status === "paid" ? GREEN : "#B45309", fontWeight: 700, textAlign: "right", flex: "none" }}>
                       {s.status === "paid" ? `payé ${PAY[s.method ?? ""] ?? ""}` : "à payer"}<br /><span style={{ color: FAINT, fontWeight: 600 }}>{money(s.fare_cents)}</span>

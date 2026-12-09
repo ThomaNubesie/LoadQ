@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { Wordmark } from "@/components/Brand";
+import { Contact } from "@/components/Contact";
+import { CustomerProfile } from "@/components/CustomerProfile";
 
 type Ride = { at: string; driver: string | null; zone: string | null; destination: string | null };
 type Client = { last_driver?: string | null; rides?: Ride[] | null; person: string; name: string | null; phone: string | null; email: string | null; first_trip: string; last_trip: string;
@@ -24,6 +26,7 @@ export function ClientsView({ onClose }: { onClose?: () => void }) {
   const [rows, setRows] = useState<Client[]>([]);
   const [q, setQ] = useState("");
   const [copied, setCopied] = useState(false);
+  const [profileId, setProfileId] = useState<string | null | undefined>(undefined);   // undefined = closed, null = new client
 
   const load = async (qq: string) => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -51,6 +54,7 @@ export function ClientsView({ onClose }: { onClose?: () => void }) {
 
   return (
     <div style={{ minHeight: onClose ? "100%" : "100vh", background: "#F7F7F5", color: INK }}>
+      {profileId !== undefined && <CustomerProfile id={profileId} onClose={() => setProfileId(undefined)} onSaved={(id) => { setProfileId(id); load(q); }} />}
       <div style={{ background: INK, color: "#fff", padding: "13px 18px", display: "flex", alignItems: "center", gap: 13, flexWrap: "wrap", position: "sticky", top: 0, zIndex: 5 }}>
         <Wordmark on={INK} size={21} />
         <span style={{ fontWeight: 800 }}>Clients</span>
@@ -71,6 +75,8 @@ export function ClientsView({ onClose }: { onClose?: () => void }) {
               style={{ flex: "1 1 240px", minWidth: 0, padding: "10px 12px", fontSize: 15, borderRadius: 10, border: `1.5px solid ${LINE}`, background: "#fff" }} />
             <button onClick={copy} disabled={!rows.length} style={{ padding: "10px 14px", borderRadius: 10, border: 0, background: ORANGE, color: "#fff", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
               {copied ? "Copié ✓" : "Copier la liste"}</button>
+            <button onClick={() => setProfileId(null)} style={{ padding: "10px 14px", borderRadius: 10, border: `1.5px solid ${LINE}`, background: "#fff", color: INK, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
+              + Nouveau client</button>
           </div>
           {state === "ready" && (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
@@ -86,8 +92,12 @@ export function ClientsView({ onClose }: { onClose?: () => void }) {
             {rows.map((c) => (
               <div key={c.person} style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: 12, padding: "10px 14px", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
                 <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: 15 }}>{c.name ?? "—"}</div>
-                  <div style={{ fontSize: 13.5, color: INK2 }}>{fmtPhone(c.phone) || "pas de téléphone"}{c.email ? <> · <span style={{ overflowWrap: "anywhere" }}>{c.email}</span></> : null}</div>
+                  <div onClick={async () => {
+                      const d = (c.phone ?? "").replace(/\D/g, "").slice(-10);
+                      const { data } = await supabase.rpc("loadq_customer_search", { p_q: d.length === 10 ? d : (c.name ?? ""), p_limit: 1 });
+                      if (Array.isArray(data) && data[0]) setProfileId(data[0].id);
+                    }} title="Profil du client" style={{ fontWeight: 800, fontSize: 15, cursor: "pointer", textDecoration: "underline", textDecorationColor: LINE, textUnderlineOffset: 3 }}>{c.name ?? "—"}</div>
+                  <div style={{ fontSize: 13.5, color: INK2 }}>{c.phone || c.email ? <Contact phone={c.phone} email={c.email} size={13} /> : "pas de téléphone"}</div>
                   <div style={{ fontSize: 12.5, color: FAINT, marginTop: 2 }}>
                     {(c.routes ?? "").replace(/→ (\w+)/g, (_m, d) => `→ ${DEST[d] ?? d}`)}
                   </div>

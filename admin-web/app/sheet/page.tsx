@@ -32,6 +32,7 @@ import { MeView } from "@/components/MeView";
 import { RaffleTestBanner } from "@/components/RaffleTestBanner";
 import { UndoHistory } from "@/components/UndoHistory";
 import { DayPeople } from "@/components/DayPeople";
+import { FindCustomer } from "@/components/FindCustomer";
 import { LoadingStats } from "@/components/LoadingStats";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
@@ -168,6 +169,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [seats, setSeats] = useState<Map<string, CarSeats>>(new Map());
   const [seatFor, setSeatFor] = useState<Row | null>(null);    // car whose seats are open
   const [findOpen, setFindOpen] = useState(false);              // driver search → profile
+  const [custOpen, setCustOpen] = useState(false);              // client search → profile / new client (2026-12-08)
   const [meOpen, setMeOpen] = useState(false);                  // « écrit par » → my profile + history, on top
   const [statsOpen, setStatsOpen] = useState(false);            // admins: loading-time analysis for this lot
   const [histOpen, setHistOpen] = useState(false);              // principal admin: history + undo
@@ -528,6 +530,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
               border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
             <Search size={14} /> Chauffeurs
           </span>
+          <span onClick={() => setCustOpen(true)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
+              border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
+            <UserRound size={14} /> Clients
+          </span>
 
         </div>
 
@@ -669,6 +676,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
         <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
           <MeView onClose={() => setMeOpen(false)} />
         </div>)}
+      {custOpen && <FindCustomer onClose={() => setCustOpen(false)} />}
       {findOpen && <FindDriver C={C} onClose={() => setFindOpen(false)} onPick={(id) => { setFindOpen(false); setProfileFor(id); }} />}
       {profileFor && <DriverProfile driverId={profileFor} onClose={() => setProfileFor(null)} onChanged={() => load()} />}
       {seatFor && (
