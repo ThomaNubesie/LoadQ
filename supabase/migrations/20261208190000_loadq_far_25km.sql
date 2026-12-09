@@ -3,7 +3,7 @@
 --   * loadq_settings far_removal_km = 25 (change it there, no code needed); the push names the distance.
 --   * Safeguard: a driver whose phone placed him at this lot in the last 15 min is not removed on one far fix
 --     (phones sometimes send a stale position — see 20261208180000). Same rule in queue-close-watchdog.
-insert into public.loadq_settings (key, value) select 'far_removal_km', '25'
+insert into public.loadq_settings (key, value) select 'far_removal_km', '50'
  where not exists (select 1 from public.loadq_settings where key = 'far_removal_km');
 
 CREATE OR REPLACE FUNCTION public.loadq__far_check(p_driver uuid, p_lat double precision, p_lng double precision)
@@ -68,3 +68,6 @@ begin
   end loop;
 exception when others then return;   -- never break a location update
 end $function$;
+
+-- Same evening: "let's say 50 kms". The watchdog now reads this setting too.
+update public.loadq_settings set value = '50' where key = 'far_removal_km';
