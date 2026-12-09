@@ -10,7 +10,8 @@ import { supabase } from "../services/supabase";
 
 export type RunSeat = {
   id: string; seat_no: number; name: string | null; phone: string | null; kind?: string | null;
-  recipient_name?: string | null; status: "awaiting" | "paid" | string; method: string | null;
+  recipient_name?: string | null; recipient_phone?: string | null;
+  status: "awaiting" | "paid" | string; method: string | null;
   pay_intent: "interac" | "cash" | null; to_driver: boolean; fare_cents: number; reference: string;
 };
 
@@ -82,13 +83,23 @@ export default function RunClients({ seats, fr, title, canCollect, onChanged, co
               <Text style={{ color: paid ? Colors.green : Colors.yellow, fontSize: 11, fontWeight: "700", marginTop: 1 }}>
                 {paidText(s, fr)} · {money(s.fare_cents)} · {s.reference}
               </Text>
+              {/* A parcel is handed to someone other than the person who booked it.
+                  loadq_seats_for_entry has always returned the recipient; without
+                  this the driver carried a parcel with no idea who to look for. */}
+              {s.kind === "parcel" && (s.recipient_name || s.recipient_phone) ? (
+                <Text style={{ color: Colors.t2, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
+                  {fr ? "Pour " : "For "}{s.recipient_name ?? "—"}
+                  {s.recipient_phone ? ` · ${s.recipient_phone}` : ""}
+                </Text>
+              ) : null}
             </View>
-            {!paid && !!s.phone && (
-              <TouchableOpacity onPress={() => Linking.openURL(`tel:${s.phone}`)} hitSlop={8}
+            {(() => { const callNo = s.kind === "parcel" ? (s.recipient_phone ?? s.phone) : s.phone; return (
+            !paid && !!callNo && (
+              <TouchableOpacity onPress={() => Linking.openURL(`tel:${callNo}`)} hitSlop={8}
                 style={{ borderRadius: 9, paddingVertical: 7, paddingHorizontal: 10, borderWidth: 1, borderColor: Colors.border }}>
                 <Text style={{ color: Colors.t1, fontWeight: "800", fontSize: 12 }}>☎</Text>
               </TouchableOpacity>
-            )}
+            )); })()}
             {!paid && canCollect && (
               <TouchableOpacity disabled={busy === s.id} onPress={() => collect(s)}
                 style={{ backgroundColor: Colors.accent, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, opacity: busy === s.id ? 0.5 : 1 }}>
