@@ -845,7 +845,8 @@ function AddRow({ line, nextPos, disabled, onAdded, onNew, onUrgence }: {
     setBusy(false); setQ(""); setHits([]); setSearched(false);
     box.current?.focus();
     // 2026-12-08: a driver marked « Parti » is refused for 8 hours (database) — show its reason as is.
-    if (addErr) return onAdded(addErr.message?.startsWith("Parti de ce lot") ? `${h.name} — ${addErr.message.split(" / ")[0]}` : err(), true);
+    // The database's own reason (8-hour block, or not at the lot — 2026-12-09), in French.
+    if (addErr) return onAdded(/^(Parti de ce lot|Le chauffeur doit être au lot)/.test(addErr.message ?? "") ? `${h.name} — ${addErr.message.split(" / ")[0]}` : err(), true);
     if (!data?.ok) return onAdded(data?.error === "already_queued" ? `${h.name} est déjà en file.` : err(data?.error), true);
     onAdded(`${h.name} ajouté au #${data.position}`);
   };
