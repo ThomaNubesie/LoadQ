@@ -30,6 +30,9 @@ import { ArrowLeft, CircleUserRound, ListOrdered, MessageSquare, Wrench, Users, 
 export default function ProfileScreen() {
   const router      = useRouter();
   const { t, lang } = useStrings();
+  // « Équipe » is for the principal admin only (2026-12-08); the server refuses anyone else anyway.
+  const [isLead, setIsLead] = useState(false);
+  useFocusEffect(useCallback(() => { supabase.rpc("loadq_sheet_is_lead").then(({ data }) => setIsLead(data === true)); }, []));
   const update = useAppUpdate();
   const [showHowTo, setShowHowTo] = useState(false);
   const [driver,    setDriver]    = useState<Driver|null>(null);
@@ -408,6 +411,13 @@ export default function ProfileScreen() {
                 <Text style={s.adminBtnText}>{lang === "fr" ? "Paiements" : "Payments"}</Text>
               </View>
             </TouchableOpacity>
+            {isLead && (
+              <TouchableOpacity style={s.adminBtn} onPress={() => router.push("/(app)/admin-team" as any)} activeOpacity={0.85}>
+                <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
+                  <Users size={16} color={Colors.accent} strokeWidth={2} />
+                  <Text style={s.adminBtnText}>{lang === "fr" ? "Équipe — qui a travaillé" : "Team — who worked"}</Text>
+                </View>
+              </TouchableOpacity>)}
             <TouchableOpacity style={s.adminBtn} onPress={() => router.push("/(app)/admin-raffle" as any)} activeOpacity={0.85}>
               <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
                 <Dices size={16} color={Colors.accent} strokeWidth={2} />

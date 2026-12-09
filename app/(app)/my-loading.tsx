@@ -107,12 +107,14 @@ export default function MyLoadingScreen() {
     setLoading(false);
   };
 
-  useEffect(() => {
+  // Poll pending claims every 8s so the driver sees new claims promptly — but only while this tab is
+  // on screen (2026-12-08: it used to keep polling all day behind the other tabs; app felt slow).
+  useFocusEffect(useCallback(() => {
     refreshAll();
-    // Poll pending claims every 8s so the driver sees new claims promptly.
     const id = setInterval(refreshAll, 8000);
     return () => clearInterval(id);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []));
 
   // Board a reservation from the live passenger board (loadq_board_passenger).
   const handleBoardReserved = async (tripId: string) => {

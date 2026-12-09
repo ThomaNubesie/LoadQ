@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { memo, useCallback, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { supabase } from "../services/supabase";
 import { View, Text } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Colors } from "../constants/colors";
-import { RaffleAPI, RaffleProbation } from "../services/raffle";
+import { type RaffleProbation } from "../services/raffle";
 import { useStrings } from "../hooks/useStrings";
 
 // Stands in for the raffle while a new driver serves their one-month probation
@@ -28,15 +30,26 @@ const slice = (a0: number, a1: number) => {
 };
 const ABSENT = "#B9B2A5";
 
-export default function ProbationCard() {
+// memo (2026-12-08): the loading-list screen redraws every second while a car loads; the pie must not.
+export default memo(function ProbationCard() {
   const { t, lang } = useStrings();
   const [p, setP] = useState<RaffleProbation | null>(null);
 
-  useEffect(() => {
+  // 2026-12-08: it used to ask once, on mount — one failed request (weak signal at the lot, sign-in not
+  // finished) hid the pie until the app restarted. Now: every time the screen comes into view and every
+  // 10 minutes; a failed request keeps the last good pie instead of hiding it.
+  useFocusEffect(useCallback(() => {
     let alive = true;
-    RaffleAPI.probation().then((r) => { if (alive) setP(r); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
+    const load = async () => {
+      const { data, error } = await supabase.rpc("loadq_probation_days");
+      if (!alive || error) return;                       // keep what is on screen
+      const r = data as RaffleProbation | null;
+      setP(r && r.in_probation ? r : null);
+    };
+    load();
+    const iv = setInterval(load, 10 * 60_000);
+    return () => { alive = false; clearInterval(iv); };
+  }, []));
 
   if (!p) return null;
 
@@ -98,4 +111,4 @@ export default function ProbationCard() {
       </View>
     </View>
   );
-}
+});

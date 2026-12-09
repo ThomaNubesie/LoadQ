@@ -26,3 +26,14 @@ together: after you push one, fast-forward the other (`git push origin HEAD:<oth
 The `~/Desktop/LoadQ` checkout on the iMac (branch `loadq-tablet`) is the tablet site
 (admin.loadq.ca, `admin-web/`) and SQL migrations only — its app code is stale. Never publish an
 app update from it.
+
+## Tablet (admin.loadq.ca) and SQL work: branch `loadq-tablet`
+
+The tablet code (`admin-web/`) on the app branches is OLD. Tablet screens and SQL migrations live on
+`origin/loadq-tablet` (checked out at `~/Desktop/LoadQ` on the iMac). On 2026-12-07 the MacBook wrote
+three SQL changes (add time, delete/parti, ledger payments) on the app branch, so it could not build
+their tablet buttons; the iMac cherry-picked them onto `loadq-tablet` and built the screens on 12-08.
+
+For tablet or SQL work: `git fetch origin && git switch loadq-tablet` (or a worktree of it), commit
+there, push there. Deploy the tablet with `./deploy-admin-web.sh` (draft → check → `--promote <id>`);
+it needs a Netlify login on that machine.

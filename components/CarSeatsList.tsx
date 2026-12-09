@@ -2,7 +2,8 @@
 // on the driver's Mon chargement tab. A customer who chose Interac but pays later stays marked
 // "Interac en attente" here and on the tablet until the driver taps "Interac reçu"
 // (loadq_seat_mark_paid, which already allows the car's own driver to mark Interac).
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { View, Text, TouchableOpacity, Alert } from "react-native";
 import { supabase } from "../services/supabase";
 import { Colors } from "../constants/colors";
@@ -13,7 +14,7 @@ type Seat = { id: string; seat_no: number; name: string | null; status: "awaitin
 
 const money = (c: number, fr: boolean) => fr ? (c / 100).toFixed(2).replace(".", ",") + " $" : "$" + (c / 100).toFixed(2);
 
-export function CarSeatsList({ entryId }: { entryId: string }) {
+export const CarSeatsList = memo(function CarSeatsList({ entryId }: { entryId: string }) {
   const { t, lang } = useStrings();
   const fr = lang === "fr";
   const [seats, setSeats] = useState<Seat[]>([]);
@@ -23,7 +24,8 @@ export function CarSeatsList({ entryId }: { entryId: string }) {
     const { data } = await supabase.rpc("loadq_seats_for_entry", { p_entry: entryId });
     if (data?.ok) setSeats(data.seats ?? []);
   }, [entryId]);
-  useEffect(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv); }, [load]);
+  // Only while My Loading is on screen (2026-12-08).
+  useFocusEffect(useCallback(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv); }, [load]));
 
   const confirm = (s: Seat) => {
     Alert.alert(t("carSeatConfirmTitle"),
@@ -72,4 +74,4 @@ export function CarSeatsList({ entryId }: { entryId: string }) {
       })}
     </View>
   );
-}
+});

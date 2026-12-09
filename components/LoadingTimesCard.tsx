@@ -2,7 +2,8 @@
 // Four numbers, the typical week (morning / afternoon / day) and a band of start hours, coloured from
 // light (fast) to dark (slow). Loading = start of loading → departure, last 30 days, every driver at
 // the lot (no names). Data: loadq_loading_times. Tap a cell to read it.
-import { useEffect, useState } from "react";
+import { memo, useCallback, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { View, Text, ScrollView, TouchableOpacity } from "react-native";
 import { supabase } from "../services/supabase";
 import { Colors } from "../constants/colors";
@@ -17,12 +18,15 @@ type R = { d: string; h: number; m: number; am: boolean; dow: number };
 // Option B's bars added to C (2026-12-07): morning blue, afternoon orange.
 const AM = "#2F6FE0", PM = "#E8730C";
 
-export default function LoadingTimesCard({ zone, fr }: { zone: string | null | undefined; fr: boolean }) {
+// memo: My Loading redraws every second while a car loads (its timer); this card must not redo its
+// sums and redraw its ~100 cells with it (2026-12-08, app felt slow).
+export default memo(function LoadingTimesCard({ zone, fr }: { zone: string | null | undefined; fr: boolean }) {
   const [rows, setRows] = useState<R[] | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [pick, setPick] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Fresh each time My Loading comes on screen, and every 10 minutes while it stays there (2026-12-08).
+  const load = useCallback(() => {
     if (!zone) return;
     supabase.rpc("loadq_loading_times", { p_zone: zone, p_days: 30 }).then(({ data }) => {
       if (!data?.ok) return;
@@ -30,6 +34,7 @@ export default function LoadingTimesCard({ zone, fr }: { zone: string | null | u
       setRows((data.rows as [string, number, number][]).map(([d, h, m]) => ({ d, h, m, am: h < 12, dow: new Date(d + "T12:00:00").getDay() })));
     });
   }, [zone]);
+  useFocusEffect(useCallback(() => { load(); const iv = setInterval(load, 10 * 60_000); return () => clearInterval(iv); }, [load]));
 
   if (!zone || !rows || rows.length === 0) return null;
   const DAYS = fr ? ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -151,4 +156,4 @@ export default function LoadingTimesCard({ zone, fr }: { zone: string | null | u
       {pick && <Text style={{ marginTop: 8, fontSize: 12, fontWeight: "700", color: Colors.t1 }}>{pick}</Text>}
     </View>
   );
-}
+});
