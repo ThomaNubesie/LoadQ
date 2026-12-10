@@ -7,6 +7,7 @@ import { useFocusEffect } from "expo-router";
 import { View, Text, TouchableOpacity, Alert } from "react-native";
 import { supabase } from "../services/supabase";
 import { Colors } from "../constants/colors";
+import ParcelInfo from "./ParcelInfo";
 import { useStrings } from "../hooks/useStrings";
 
 type Seat = { id: string; seat_no: number; name: string | null; status: "awaiting" | "paid"; method: string | null;
@@ -63,6 +64,7 @@ export const CarSeatsList = memo(function CarSeatsList({ entryId }: { entryId: s
                 {s.kind === "parcel" && <Text style={{ color: "#fff", fontSize: 9, fontWeight: "800", backgroundColor: "#8A5A14", paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5 }}>{t("carSeatParcel")}</Text>}
               </View>
               <Text style={{ color, fontSize: 11, fontWeight: "700", marginTop: 1 }}>{state} · {money(s.fare_cents, fr)} · {s.reference}</Text>
+              <ParcelInfo s={s as any} fr={fr} />
             </View>
             {waitInterac && s.to_driver && (
               <TouchableOpacity disabled={busy === s.id} onPress={() => confirm(s)}
