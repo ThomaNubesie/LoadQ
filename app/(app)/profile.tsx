@@ -10,6 +10,7 @@ import { DriverDocsAPI } from "../../services/driverDocs";
 import { MessagesAPI } from "../../services/messages";
 import { supabase } from "../../services/supabase";
 import { useStrings, setLang } from "../../hooks/useStrings";
+import { MyReviewsCard } from "../../components/DriverReviewsCard";
 import { useAppUpdate } from "../../hooks/useAppUpdate";
 import { openStoreListing } from "../../utils/appStore";
 import HowToUse from "../../components/HowToUse";
@@ -227,6 +228,9 @@ export default function ProfileScreen() {
           </View>
           <Text style={s.cardSub}>{docsVerified ? t.verifOpenSub : t.verifUploadSub}</Text>
         </TouchableOpacity>
+
+        {/* Mes avis — what clients said about me (2026-12-10); no client names */}
+        <MyReviewsCard fr={lang === "fr"} />
 
         {/* Interac — where passengers e-Transfer the fare */}
         <View style={[s.card, !(driver?.interac_email || driver?.interac_phone) && { borderColor: Colors.accent, borderWidth: 1 }]}>

@@ -18,7 +18,7 @@ export function ReviewItems({ reviews, fr }: { reviews: Rev[]; fr: boolean }) {
   return (<>{reviews.map((r, i) => (
     <View key={i} style={{ paddingVertical: 8, borderTopWidth: 0.5, borderTopColor: Colors.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-        <StarsText n={r.stars} /><Text style={{ color: Colors.t1, fontWeight: "800", fontSize: 13 }}>{r.client ?? (fr ? "Client" : "Client")}</Text>
+        <StarsText n={r.stars} />{r.client ? <Text style={{ color: Colors.t1, fontWeight: "800", fontSize: 13 }}>{r.client}</Text> : null}
       </View>
       <Text style={{ color: Colors.t3, fontSize: 11, marginTop: 1 }}>
         {new Date(r.at).toLocaleDateString(fr ? "fr-CA" : "en-CA", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
@@ -44,5 +44,36 @@ export default memo(function DriverReviewsCard({ driverId, fr }: { driverId: str
           <Text style={{ color: Colors.t3, fontSize: 12 }}>· {revs.length}</Text></>}
       </View>
       <ReviewItems reviews={revs.slice(0, 20)} fr={fr} />
+    </View>);
+});
+
+// « Mes avis » — the driver's own reviews on his profile (2026-12-10). No client names (loadq_my_reviews).
+export const MyReviewsCard = memo(function MyReviewsCard({ fr }: { fr: boolean }) {
+  const [d, setD] = useState<{ reviews: number; avg_stars: number | null; by_star: number[]; list: Rev[] } | null>(null);
+  useEffect(() => { supabase.rpc("loadq_my_reviews").then(({ data }) => setD((data as any)?.ok ? (data as any) : null)); }, []);
+  if (!d) return null;
+  const max = Math.max(1, ...(d.by_star ?? [0]));
+  return (
+    <View style={{ backgroundColor: Colors.card, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, padding: 13, marginBottom: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Text style={{ flex: 1, color: Colors.t3, fontSize: 10, fontWeight: "800", letterSpacing: 1.1 }}>{fr ? "MES AVIS" : "MY REVIEWS"}</Text>
+        {d.reviews > 0 && d.avg_stars != null && <><StarsText n={Number(d.avg_stars)} /><Text style={{ color: Colors.t1, fontWeight: "900" }}>{Number(d.avg_stars).toFixed(1)}</Text>
+          <Text style={{ color: Colors.t3, fontSize: 12 }}>· {d.reviews}</Text></>}
+      </View>
+      {d.reviews === 0 ? (
+        <Text style={{ color: Colors.t2, fontSize: 12.5, marginTop: 6 }}>
+          {fr ? "Pas encore d'avis. Les clients peuvent vous noter dans l'app LoadQ après le trajet." : "No reviews yet. Clients can rate you in the LoadQ app after the trip."}</Text>
+      ) : (<>
+        <View style={{ marginTop: 8, gap: 2 }}>
+          {[5, 4, 3, 2, 1].map((st) => (
+            <View key={st} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text style={{ width: 10, fontSize: 10.5, color: Colors.t2 }}>{st}</Text>
+              <View style={{ flex: 1, height: 6, backgroundColor: Colors.cardAlt, borderRadius: 3 }}>
+                <View style={{ width: `${((d.by_star?.[st - 1] ?? 0) / max) * 100}%`, height: 6, backgroundColor: "#F5A623", borderRadius: 3 }} /></View>
+              <Text style={{ width: 18, textAlign: "right", fontSize: 10.5, color: Colors.t2 }}>{d.by_star?.[st - 1] ?? 0}</Text>
+            </View>))}
+        </View>
+        <ReviewItems reviews={d.list.map((r) => ({ ...r, client: null, trip: null }))} fr={fr} />
+      </>)}
     </View>);
 });
