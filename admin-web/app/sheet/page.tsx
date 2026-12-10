@@ -33,6 +33,7 @@ import { RaffleTestBanner } from "@/components/RaffleTestBanner";
 import { UndoHistory } from "@/components/UndoHistory";
 import { DayPeople } from "@/components/DayPeople";
 import { FindCustomer } from "@/components/FindCustomer";
+import { ReviewsPage } from "@/components/Reviews";
 import { LoadingStats } from "@/components/LoadingStats";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
 import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
@@ -174,6 +175,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [statsOpen, setStatsOpen] = useState(false);            // admins: loading-time analysis for this lot
   const [histOpen, setHistOpen] = useState(false);              // principal admin: history + undo
   const [peopleOpen, setPeopleOpen] = useState(false);          // principal admin: who worked on a day
+  const [reviewsOpen, setReviewsOpen] = useState(false);        // principal admin: clients' reviews of drivers (2026-12-10)
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
   const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
   const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
@@ -452,6 +454,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
               <Undo2 size={14} /> Historique
             </span>)}
           {raffle.l?.is_lead && (
+            <span onClick={() => setReviewsOpen(true)} title="Avis des clients sur les chauffeurs"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
+              ★ Avis
+            </span>)}
+          {raffle.l?.is_lead && (
             <span onClick={() => setPeopleOpen(true)} title="Qui a travaillé tel jour — équipe et chauffeurs"
               style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
               <UserRound size={14} /> Équipe
@@ -660,6 +667,10 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       {rollOpen && roll && line && <RollCall zone={line.zone_id} dest={line.destination} state={roll}
         onClose={() => setRollOpen(false)} onChanged={load}
         onDone={(m) => { setRollOpen(false); say(m); load(); }} />}
+      {reviewsOpen && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
+          <ReviewsPage onClose={() => setReviewsOpen(false)} />
+        </div>)}
       {peopleOpen && (
         <div style={{ position: "fixed", inset: 0, zIndex: 900, overflowY: "auto", background: "#F7F7F5" }}>
           <DayPeople onClose={() => setPeopleOpen(false)} />

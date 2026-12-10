@@ -11,6 +11,7 @@ import { ask } from "@/components/Ask";
 import { DOC_KINDS, DOC_STATUS_FR, uploadDriverDoc } from "@/components/DriverDocs";
 import { CarPicker, COLOR_EN } from "@/components/CarPicker";
 import { VoyagesView } from "@/components/Voyages";
+import { DriverReviews } from "@/components/Reviews";
 
 type Veh = { id: string; make: string | null; model: string | null; year: number | null; color: string | null;
   plate: string | null; seats: number | null; is_active: boolean };
@@ -308,6 +309,9 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
                       new Date(d + "T12:00:00").toLocaleDateString("fr-CA", { weekday: "short", day: "numeric", month: "short" })).join(" · ")}</div>)}
                 </div>);
             })()}
+
+            {/* Clients' reviews of this driver (2026-12-10) — shows only for the principal admin / admins */}
+            <DriverReviews driverId={driverId} />
 
             {parti.map((x) => (
               <div key={x.zone_id + x.until} style={{ marginTop: 18, border: "1.5px solid #C6282855", borderRadius: 12, padding: 12, background: "#FDF4F1" }}>
