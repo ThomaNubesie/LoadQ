@@ -176,6 +176,13 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [histOpen, setHistOpen] = useState(false);              // principal admin: history + undo
   const [peopleOpen, setPeopleOpen] = useState(false);          // principal admin: who worked on a day
   const [reviewsOpen, setReviewsOpen] = useState(false);        // principal admin: clients' reviews of drivers (2026-12-10)
+  // Red counter: new negative reviews (1–2 stars) since « Avis » was last opened.
+  const [negNew, setNegNew] = useState(0);
+  useEffect(() => {
+    if (!raffle.l?.is_lead) return;
+    const f = () => supabase.rpc("loadq_reviews_alert").then(({ data }) => setNegNew(data?.ok ? Number(data.new_negative ?? 0) : 0));
+    f(); const iv = setInterval(f, 60_000); return () => clearInterval(iv);
+  }, [raffle.l?.is_lead, reviewsOpen]);
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
   const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
   const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
@@ -457,6 +464,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
             <span onClick={() => setReviewsOpen(true)} title="Avis des clients sur les chauffeurs"
               style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
               ★ Avis
+              {negNew > 0 && <span title={`${negNew} nouvel(s) avis négatif(s)`} style={{ background: "#C62828", color: "#fff", borderRadius: 10, fontSize: 11.5, fontWeight: 900, padding: "1px 7px", marginLeft: 2 }}>{negNew}</span>}
             </span>)}
           {raffle.l?.is_lead && (
             <span onClick={() => setPeopleOpen(true)} title="Qui a travaillé tel jour — équipe et chauffeurs"

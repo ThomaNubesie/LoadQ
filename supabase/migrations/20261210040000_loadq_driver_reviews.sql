@@ -17,6 +17,11 @@ begin
                max(r.at) as last_at
           from public.loadq__driver_review_rows() r join public.drivers d on d.id = r.driver_id
          group by r.driver_id, d.full_name) x), '[]'::json) end,
+    -- 2026-12-10: the negative ones (1–2 stars), every driver, newest first — top of « Avis »
+    'negative', case when p_driver is not null then null else coalesce((
+      select json_agg(n order by n.at desc) from (
+        select r.*, d.full_name as driver from public.loadq__driver_review_rows() r join public.drivers d on d.id = r.driver_id
+         where r.stars <= 2 order by r.at desc limit 50) n), '[]'::json) end,
     'reviews', case when p_driver is null then null else coalesce((
       select json_agg(r order by r.at desc) from public.loadq__driver_review_rows() r where r.driver_id = p_driver), '[]'::json) end);
 end $$;

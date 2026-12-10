@@ -19,9 +19,13 @@ export const Stars = ({ n, size = 15 }: { n: number; size?: number }) => (
 export function ReviewList({ reviews }: { reviews: Rev[] }) {
   if (!reviews.length) return <div style={{ fontSize: 13.5, color: FAINT }}>Aucun avis encore.</div>;
   return (<>{reviews.map((r, i) => (
-    <div key={i} style={{ padding: "9px 0", borderBottom: `1px solid ${GRID}` }}>
+    <div key={i} style={r.stars <= 2
+      ? { padding: "9px 10px", margin: "6px 0", border: "1.5px solid #C62828", borderRadius: 10, background: "#FDF4F1" }
+      : { padding: "9px 0", borderBottom: `1px solid ${GRID}` }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <Stars n={r.stars} /><b style={{ fontSize: 13.5 }}>{r.client ?? "Client"}</b>
+        {r.stars <= 2 && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: "#C62828", borderRadius: 5, padding: "2px 7px" }}>NÉGATIF</span>}
+        {(r as any).driver && <span style={{ fontSize: 12.5, color: INK2 }}>· chauffeur <b>{(r as any).driver}</b></span>}
         <span style={{ fontSize: 12.5, color: FAINT }}>{when(r.at)}{r.trip ? ` · ${r.trip}` : ""}{r.route ? ` · ${r.route.replace(/→ (\w+)$/, (_m, d) => `→ ${DEST[d] ?? d}`)}` : ""}</span>
       </div>
       {r.comment && <div style={{ fontSize: 14, marginTop: 4, whiteSpace: "pre-wrap" }}>« {r.comment} »</div>}
@@ -51,10 +55,12 @@ export function ReviewsPage({ onClose }: { onClose: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [revs, setRevs] = useState<Record<string, Rev[]>>({});
+  const [neg, setNeg] = useState<Rev[]>([]);
   useEffect(() => {
     supabase.rpc("loadq_driver_reviews", { p_driver: null }).then(({ data }) => {
       if (!data?.ok) return setErr(data?.error === "lead_only" ? "Réservé à l'administrateur principal." : "Chargement impossible.");
-      setRows(data.drivers ?? []);
+      setRows(data.drivers ?? []); setNeg(data.negative ?? []);
+      supabase.rpc("loadq_reviews_mark_seen");   // the red counter on « Avis » goes back to 0
     });
   }, []);
   const toggle = async (id: string) => {
@@ -76,6 +82,11 @@ export function ReviewsPage({ onClose }: { onClose: () => void }) {
       <div style={{ maxWidth: 820, margin: "0 auto", padding: "14px 16px 60px" }}>
         {err && <div style={{ color: "#C62828", fontWeight: 700 }}>{err}</div>}
         {!err && !rows && <div style={{ color: FAINT }}>Chargement…</div>}
+        {neg.length > 0 && (
+          <div style={{ background: "#fff", border: "1.5px solid #C62828", borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
+            <div style={{ fontWeight: 800, color: "#C62828", fontSize: 14 }}>Avis négatifs (1–2 étoiles) · {neg.length}</div>
+            <ReviewList reviews={neg} />
+          </div>)}
         {rows && rows.length === 0 && <div style={{ color: FAINT }}>Aucun client n&apos;a encore noté de chauffeur.</div>}
         {rows && rows.map((r) => {
           const max = Math.max(1, ...r.by_star);
