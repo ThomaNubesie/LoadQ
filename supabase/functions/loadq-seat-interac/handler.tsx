@@ -32,7 +32,9 @@ type Seat = { seat_id: string; seat_no: number; seat_nos?: number[]; status: str
   phone: string | null; driver: string | null; make: string | null; model: string | null; color: string | null; plate: string | null;
   origin: string; destination: string;
   // 2026-12-05: for the time being the passenger pays the DRIVER (their preference: email, phone or both)
-  pay_to_driver?: boolean; pay_to?: { pref: string | null; email: string | null; phone: string | null } | null };
+  pay_to_driver?: boolean; pay_to?: { pref: string | null; email: string | null; phone: string | null } | null;
+  // parcels (2026-12-10): recipient + who pays
+  kind?: string | null; recipient_name?: string | null; recipient_phone?: string | null; parcel_payer?: "sender" | "recipient" | "split" | null };
 const fmtPh = (p?: string | null) => { const d = (p ?? "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : (p ?? ""); };
 // where to send: the driver's address(es), or LoadQ's
 const dests = (s: Seat): string[] => s.pay_to_driver ? [s.pay_to?.email, s.pay_to?.phone ? fmtPh(s.pay_to.phone) : null].filter(Boolean) as string[] : [INTERAC_TO];
@@ -165,6 +167,42 @@ function textDriver(s: Seat) {
   return `${fr}\n\n${en}`;
 }
 
+// Parcel paid by the recipient, or split (2026-12-10: "send it to both"). One text per person, each with his role and
+// his amount (split = half each, rounded up). Same pay-to as the seat (driver mode or LoadQ).
+const half = (c: number) => Math.ceil(c / 2);
+function textParcel(s: Seat, who: "sender" | "recipient") {
+  const drv = first(s.driver), sender = first(s.passenger), recip = first(s.recipient_name);
+  const name = who === "sender" ? sender : recip;
+  const car = `${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}`;
+  const carE = `${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}`;
+  const split = s.parcel_payer === "split";
+  const amt = split ? half(s.fare_cents) : s.fare_cents;
+  const pays = split || who === "recipient";
+  const toFr = s.pay_to_driver ? `directement à votre chauffeur${drv ? " " + drv : ""}, à ${destFr(s)}` : `à ${INTERAC_TO}`;
+  const toEn = s.pay_to_driver ? `directly to your driver${drv ? " " + drv : ""}, to ${destEn(s)}` : `to ${INTERAC_TO}`;
+  const fr = `Bonjour${name ? " " + name : ""}, ici LoadQ. ` +
+    (who === "recipient" ? `${sender || "Quelqu'un"} vous envoie un colis` : `Votre colis pour ${recip || "le destinataire"}`) +
+    ` dans la ${car}, ${s.origin} → ${s.destination}. ` +
+    (split ? `Le transport (${fr$(s.fare_cents)}) est partagé : votre part est de ${fr$(amt)}. `
+           : who === "recipient" ? `Le transport (${fr$(amt)}) est à votre charge. `
+           : `Le transport (${fr$(s.fare_cents)}) est payé par ${recip || "le destinataire"} ; nous lui avons envoyé les instructions. `) +
+    (pays ? `Pour payer, envoyez un virement Interac de ${fr$(amt)} ${toFr}. Si possible, écrivez ${s.reference} dans le message.` : "");
+  const en = `Hi${name ? " " + name : ""}, this is LoadQ. ` +
+    (who === "recipient" ? `${sender || "Someone"} is sending you a parcel` : `Your parcel for ${recip || "the recipient"}`) +
+    ` in ${carE}, ${s.origin} → ${s.destination}. ` +
+    (split ? `The delivery (${en$(s.fare_cents)}) is split: your share is ${en$(amt)}. `
+           : who === "recipient" ? `The delivery (${en$(amt)}) is yours to pay. `
+           : `The delivery (${en$(s.fare_cents)}) is paid by ${recip || "the recipient"}; we sent them the instructions. `) +
+    (pays ? `To pay, send an Interac e-Transfer of ${en$(amt)} ${toEn}. If you can, write ${s.reference} in the message.` : "");
+  return `${fr}\n\n${en}`;
+}
+
+async function setting(key: string): Promise<string | null> {
+  const r = await fetch(`${URL_}/rest/v1/loadq_settings?key=eq.${key}&select=value`, { headers: { apikey: SVC, Authorization: `Bearer ${SVC}` } });
+  const j = r.ok ? await r.json().catch(() => []) : [];
+  return j?.[0]?.value ?? null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -194,33 +232,48 @@ Deno.serve(async (req) => {
     const digits = (s.phone ?? "").replace(/\D/g, "").slice(-10);
     if (digits.length !== 10) return json({ ok: false, error: "no_phone" }, 400);
 
+    // Who gets a text. A parcel paid by the recipient, or split, goes to BOTH — once Thomas has approved the wording
+    // (loadq_settings.parcel_interac_both). « preview » returns the texts without sending anything.
+    const rdigits = (s.recipient_phone ?? "").replace(/\D/g, "").slice(-10);
+    const both = s.kind === "parcel" && (s.parcel_payer === "recipient" || s.parcel_payer === "split") && rdigits.length === 10
+      && rdigits !== digits && (b.preview === true || (await setting("parcel_interac_both")) === "true");
+    const targets: { digits: string; body: string; card: boolean }[] = both
+      ? [{ digits, body: textParcel(s, "sender"), card: false },
+         { digits: rdigits, body: textParcel(s, "recipient"), card: s.parcel_payer === "recipient" }]
+      : [{ digits, body: textFor(s), card: true }];
+    if (b.preview === true) return json({ ok: true, preview: true, texts: targets.map((x) => ({ to: `+1${x.digits}`, body: x.body })) });
+
     const SID = Deno.env.get("KOLIS_TWILIO_SID"), TOKEN = Deno.env.get("KOLIS_TWILIO_TOKEN"), FROM = Deno.env.get("KOLIS_TWILIO_FROM");
     if (!SID || !TOKEN || !FROM) return json({ ok: false, error: "sms_not_configured" }, 500);
-    const f = new URLSearchParams();
-    f.set("To", `+1${digits}`);
-    FROM.startsWith("MG") ? f.set("MessagingServiceSid", FROM) : f.set("From", FROM);
-    f.set("Body", textFor(s));
     // Only attach the card if it actually renders (Twilio fails the WHOLE message when the
     // media URL errors or times out); otherwise the passenger still gets the instructions.
     const media = `${URL_}/functions/v1/loadq-seat-interac?id=${s.seat_id}`;
     let withMedia = false;
     try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
-      const probe = await fetch(media, { signal: ctl.signal }); clearTimeout(t);
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
+      const probe = await fetch(media, { signal: ctl.signal }); clearTimeout(tm);
       withMedia = probe.ok && (probe.headers.get("content-type") ?? "").startsWith("image/");
       await probe.arrayBuffer().catch(() => null);
     } catch { withMedia = false; }
-    if (withMedia) f.append("MediaUrl", media);
-    const tw = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, { method: "POST",
-      headers: { Authorization: "Basic " + btoa(`${SID}:${TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" }, body: f });
-    const tj = await tw.json().catch(() => ({}));
-    // log every text (2026-11-29)
-    await fetch(`${URL_}/rest/v1/loadq_sms_log`, { method: "POST",
-      headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ kind: "interac_card", to_digits: digits, reference: s.reference, sid: tj?.sid ?? null, ok: tw.ok,
-        mms: withMedia, error: tw.ok ? null : String(tj?.message ?? "").slice(0, 200), sent_by: mj?.driver_id ?? null }) }).catch(() => {});
-    if (!tw.ok) return json({ ok: false, error: "sms_failed", detail: String(tj?.message ?? "").slice(0, 200) }, 502);
-    return json({ ok: true, sid: tj.sid, to: `+1${digits}`, mms: withMedia });
+    const sent: { to: string; sid: string | null; ok: boolean }[] = [];
+    for (const x of targets) {
+      const f = new URLSearchParams();
+      f.set("To", `+1${x.digits}`);
+      FROM.startsWith("MG") ? f.set("MessagingServiceSid", FROM) : f.set("From", FROM);
+      f.set("Body", x.body);
+      if (withMedia && x.card) f.append("MediaUrl", media);
+      const tw = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, { method: "POST",
+        headers: { Authorization: "Basic " + btoa(`${SID}:${TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" }, body: f });
+      const tj = await tw.json().catch(() => ({}));
+      // log every text (2026-11-29)
+      await fetch(`${URL_}/rest/v1/loadq_sms_log`, { method: "POST",
+        headers: { apikey: SVC, Authorization: `Bearer ${SVC}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ kind: "interac_card", to_digits: x.digits, reference: s.reference, sid: tj?.sid ?? null, ok: tw.ok,
+          mms: withMedia && x.card, error: tw.ok ? null : String(tj?.message ?? "").slice(0, 200), sent_by: mj?.driver_id ?? null }) }).catch(() => {});
+      sent.push({ to: `+1${x.digits}`, sid: tj?.sid ?? null, ok: tw.ok });
+    }
+    if (!sent[0]?.ok) return json({ ok: false, error: "sms_failed", sent }, 502);
+    return json({ ok: true, sid: sent[0].sid, to: sent[0].to, mms: withMedia, sent });
   } catch (e) {
     return json({ ok: false, error: "unhandled", detail: String((e as Error)?.message ?? e).slice(0, 200) }, 500);
   }
