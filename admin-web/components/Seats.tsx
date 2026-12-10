@@ -27,6 +27,7 @@ export type Seat = {
   // 2026-12-01: a package takes a seat at the seat price; name/phone = the sender.
   kind?: "passenger" | "parcel"; email?: string | null; recipient_name?: string | null; recipient_phone?: string | null;
   pay_intent?: "interac" | "cash" | null; to_driver?: boolean; fee_cents?: number;
+  parcel_dropoff?: string | null; parcel_dropoff_lot_address?: string | null; parcel_address?: string | null; parcel_payer?: "sender" | "recipient" | "split" | null;
 };
 export type CarSeats = { entry_id: string; capacity: number; fare_cents: number; seats: Seat[] };
 type Pal = { ink: string; ink2: string; faint: string; line: string; rule: string;
@@ -34,6 +35,18 @@ type Pal = { ink: string; ink2: string; faint: string; line: string; rule: strin
 
 // Package colour (parcel-slip brown), same in both sheet themes.
 const PARCEL = "#8A5A14";
+
+// Release reasons, in the order of loadq_seat_release_reason.sort (MacBook, 2026-12-07).
+const RELEASE_REASONS: [string, string, string][] = [
+  ["long_wait", "Pour ne pas la faire attendre", "So they would not keep waiting"],
+  ["no_show", "Client absent au départ", "Passenger not there at departure"],
+  ["car_left", "La voiture est partie", "The car departed"],
+  ["moved_car", "Place déplacée (autre voiture)", "Moved to another car"],
+  ["client_ask", "À la demande du client", "At the passenger's request"],
+  ["unpaid", "Non payée", "Not paid"],
+  ["duplicate", "Réservation en double", "Duplicate booking"],
+  ["error", "Erreur de saisie", "Entered in error"],
+];
 
 export const money = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " $";
 
@@ -95,6 +108,11 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const [kind, setKind] = useState<"passenger" | "parcel">("passenger");
   const [email, setEmail] = useState("");
   const [rName, setRName] = useState(""); const [rPhone, setRPhone] = useState("");
+  // Parcel drop-off and payer (2026-12-10): a lot in the destination city, a precise address if asked, who pays.
+  const [lots, setLots] = useState<{ id: string; name: string; address: string | null }[]>([]);
+  const [dropLot, setDropLot] = useState(""); const [dropAddr, setDropAddr] = useState("");
+  const [payer, setPayer] = useState<"sender" | "recipient" | "split" | null>(null);
+  useEffect(() => { supabase.rpc("loadq_parcel_dropoff_lots", { p_entry: entryId }).then(({ data }) => setLots(Array.isArray(data) ? data : [])); }, [entryId]);
   // How the customer pays, chosen at registration (2026-12-05): only Interac sends the instructions.
   const [payIntent, setPayIntent] = useState<"interac" | "cash" | null>(null);
   // Known clients fill in as you type (2026-12-08): name or phone → loadq_customer_search.
@@ -116,14 +134,15 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   };
   // Customer card + move to another driver (2026-12-03).
   const [custFor, setCustFor] = useState<string | null>(null);
-  const resetForm = () => { setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setPayIntent(null); };
+  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setPayIntent(null); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
   const [copied, setCopied] = useState(false);
   // A seat awaiting the passenger's yes/no, with what they are being shown.
   const [pending, setPending] = useState<{ seat_no: number; name: string; phone: string; count: number; disclosure: any;
-    kind: "passenger" | "parcel"; email: string; rName: string; rPhone: string; intent: "interac" | "cash" } | null>(null);
+    kind: "passenger" | "parcel"; email: string; rName: string; rPhone: string; intent: "interac" | "cash";
+    dropLot?: string; dropAddr?: string; payer?: "sender" | "recipient" | "split" | null } | null>(null);
 
   const load = async () => {
     const { data } = await supabase.rpc("loadq_seats_for_entry", { p_entry: entryId });
@@ -148,6 +167,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (kind === "parcel") {
       if (!name.trim()) return say("Le nom de l'expéditeur · Sender's name.", true);
       if (!rName.trim()) return say("Le nom du destinataire · Recipient's name.", true);
+      if (!dropLot && !dropAddr.trim()) return say("Où déposer le colis : un lot LoadQ ou une adresse · Drop-off: a LoadQ lot or an address.", true);
+      if (!payer) return say("Qui paie : expéditeur, destinataire ou partagé · Who pays: sender, recipient or split.", true);
     } else if (!name.trim()) return say("Le nom du passager, au moins un prénom · Passenger's name, at least a first name.", true);
     // Phone and email are required (2026-12-05, Thomas: "email and phone number should not be facultatif").
     if (phone.replace(/\D/g, "").length < 10) return say(kind === "parcel" ? "Le téléphone de l'expéditeur (10 chiffres) · Sender's phone (10 digits)." : "Le téléphone du passager (10 chiffres) · Passenger's phone (10 digits).", true);
@@ -157,7 +178,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
     if (!disc?.ok) return say(errText(disc?.error), true);
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
-      kind, email: kind === "passenger" ? email.trim() : "", rName: rName.trim(), rPhone: rPhone.trim(), intent: payIntent });
+      kind, email: kind === "passenger" ? email.trim() : "", rName: rName.trim(), rPhone: rPhone.trim(), intent: payIntent,
+      dropLot, dropAddr: dropAddr.trim(), payer });
   };
 
   // The passenger said yes: create the seat, then stamp the acceptance with what was on screen.
@@ -175,6 +197,10 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
       const { data: det } = await supabase.rpc("loadq_seat_set_details", { p_ids: ids, p_email: p.email || null, p_kind: p.kind,
         p_recipient_name: p.kind === "parcel" ? p.rName : null, p_recipient_phone: p.kind === "parcel" ? (p.rPhone || null) : null });
       if (!det?.ok) say("Place créée, mais les détails du colis / courriel n'ont pas été enregistrés.", true);
+      if (p.kind === "parcel") {
+        const { data: pc } = await supabase.rpc("loadq_seat_set_parcel", { p_ids: ids, p_dropoff_zone: p.dropLot || null, p_address: p.dropAddr || null, p_payer: p.payer ?? null });
+        if (!pc?.ok) say("Colis créé, mais le dépôt / qui paie n'a pas été enregistré.", true);
+      }
       await load();
     }
     for (const id of ids) {
@@ -269,11 +295,17 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [car]);
 
+  // « Libérer » asks why (2026-12-10, completing the MacBook's 12-07 work): the reason is stored on the seat and,
+  // once seat_release_sms is on, the client gets a bilingual text with it. Codes = loadq_seat_release_reason.
+  const [relFor, setRelFor] = useState<Seat | null>(null);
   const release = async (s: Seat) => {
     if (s.status === "paid") return say("Une place payée ne se libère pas ici — il faut un remboursement.", true);
-    if (!await ask.confirm(`Libérer la place ${s.seat_no} (${s.name ?? "sans nom"}) ?`)) return;
-    const d = await run(() => supabase.rpc("loadq_seat_release", { p_seat: s.id, p_reason: "libérée sur la feuille" }).then((r) => r.data));
-    if (!d?.ok) say(errText(d?.error), true);
+    setRelFor(s);
+  };
+  const releaseWith = async (s: Seat, code: string) => {
+    setRelFor(null);
+    const d = await run(() => supabase.rpc("loadq_seat_release", { p_seat: s.id, p_reason: code }).then((r) => r.data));
+    if (!d?.ok) say(errText(d?.error), true); else say(`Place ${s.seat_no} libérée.`);
   };
 
   // Choose Interac / Comptant for a seat that has no method yet (older seats, app bookings).
@@ -374,6 +406,19 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     <input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Nom · Name" style={inp(C)} />
                     <input value={rPhone} onChange={(e) => setRPhone(e.target.value)} placeholder="Téléphone · Phone" inputMode="tel" style={inp(C)} />
                   </div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "9px 0 5px" }}>DÉPÔT · DROP-OFF</div>
+                  <select value={dropLot} onChange={(e) => setDropLot(e.target.value)} style={inp(C)}>
+                    <option value="">Lot LoadQ · LoadQ lot…</option>
+                    {lots.map((l) => <option key={l.id} value={l.id}>{l.name}{l.address ? ` — ${l.address}` : ""}</option>)}
+                  </select>
+                  <input value={dropAddr} onChange={(e) => setDropAddr(e.target.value)} placeholder="Adresse précise, si le client la demande · Exact address, if asked"
+                    style={{ ...inp(C), marginTop: 7 }} />
+                  <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "9px 0 5px" }}>QUI PAIE · WHO PAYS</div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {([["sender", "Expéditeur · Sender"], ["recipient", "Destinataire · Recipient"], ["split", "Partagé · Split"]] as const).map(([k, l]) => (
+                      <span key={k} onClick={() => setPayer(k)} style={{ padding: "8px 11px", borderRadius: 9, fontWeight: 800, fontSize: 13, cursor: "pointer",
+                        border: `1.5px solid ${payer === k ? PARCEL : C.line}`, background: payer === k ? PARCEL : C.sheet, color: payer === k ? "#fff" : C.ink }}>{l}</span>))}
+                  </div>
                 </>)}
                 {(() => {
                   const free = (car?.capacity ?? 0) - (car?.seats.length ?? 0);   // the panel only lists live seats
@@ -426,6 +471,11 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                   </div>
                   {s.kind === "parcel" && s.recipient_name && (
                     <div style={{ fontSize: 12.5, color: PARCEL, fontWeight: 700, marginTop: 1 }}>→ {s.recipient_name}{s.recipient_phone ? ` · ${s.recipient_phone}` : ""}</div>)}
+                  {s.kind === "parcel" && (s.parcel_dropoff || s.parcel_address || s.parcel_payer) && (
+                    <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>
+                      Dépôt : <b>{s.parcel_address || s.parcel_dropoff || "—"}</b>{s.parcel_address && s.parcel_dropoff ? ` (lot ${s.parcel_dropoff})` : ""}
+                      {s.parcel_payer && <> · Payé par : <b>{{ sender: "l'expéditeur", recipient: "le destinataire", split: "les deux (partagé)" }[s.parcel_payer]}</b></>}
+                    </div>)}
                   <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>
                     {s.status === "paid"
                       ? <>{s.to_driver ? `Payé à ${driver}` : "Payé"} {s.method === "card" ? "par carte" : s.method === "cash" ? "comptant" : s.method === "credit" ? "par crédit" : "par Interac"} · <code>{s.reference}</code></>
@@ -527,6 +577,19 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
         </div>
 
         {msg && <Note C={C} bad={msg.bad}>{msg.t}</Note>}
+
+        {relFor && (
+          <div onClick={() => setRelFor(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
+            <div onClick={(e) => e.stopPropagation()} style={{ background: C.sheet, color: C.ink, borderRadius: 14, width: "min(420px,94vw)", padding: "14px 16px" }}>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>Libérer la place {relFor.seat_no} — {relFor.name ?? "sans nom"}</div>
+              <div style={{ fontSize: 12.5, color: C.ink2, margin: "3px 0 10px" }}>Pourquoi ? · Why?</div>
+              {RELEASE_REASONS.map(([code, fr, en]) => (
+                <div key={code} onClick={() => releaseWith(relFor, code)}
+                  style={{ padding: "10px 12px", border: `1px solid ${C.line}`, borderRadius: 10, marginBottom: 6, cursor: "pointer" }}>
+                  <b>{fr}</b> <span style={{ color: C.faint, fontSize: 12.5 }}>· {en}</span></div>))}
+              <button onClick={() => setRelFor(null)} style={{ ...btn(C, "ghost"), width: "100%", marginTop: 4 }}>Annuler · Cancel</button>
+            </div>
+          </div>)}
 
         {pending && (
           <Disclosure C={C} p={pending} busy={busy}
