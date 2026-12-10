@@ -30,3 +30,6 @@ AS $function$
   left join public.destinations ds on ds.code = qe.destination_region
   where s.id = p_seat;
 $function$;
+
+-- Activated 2026-12-10 (Thomas: "ok, activate") after reviewing the wording.
+update public.loadq_settings set value = 'true' where key = 'parcel_interac_both';
