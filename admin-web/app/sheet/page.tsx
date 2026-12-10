@@ -530,11 +530,11 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
               border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
             <Search size={14} /> Chauffeurs
           </span>
-          <span onClick={() => setCustOpen(true)}
+          {!me.limited && <span onClick={() => setCustOpen(true)}
             style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.ink2,
               border: `1px solid ${C.line}`, borderRadius: 8, padding: "5px 10px", WebkitTapHighlightColor: "transparent" }}>
             <UserRound size={14} /> Clients
-          </span>
+          </span>}
 
         </div>
 
@@ -622,8 +622,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                     disabled={!online}><ArrowLeftRight size={17} /></IconBtn>
                   {/* Change the order (2026-11-30): move this driver to a number; others shift by one. */}
                   <IconBtn title="Déplacer à un autre numéro" label="Déplacer" onClick={() => move(r)} disabled={!online}><ArrowUpDown size={17} /></IconBtn>
-                  <IconBtn title="Places et paiements — encaisser" label="Places / $" tone="pay"
-                    onClick={() => setSeatFor(r)} disabled={!online}><CreditCard size={18} /></IconBtn>
+                  {!me.limited && <IconBtn title="Places et paiements — encaisser" label="Places / $" tone="pay"
+                    onClick={() => setSeatFor(r)} disabled={!online}><CreditCard size={18} /></IconBtn>}
                   {canGrant && (
                     <IconBtn title={r.urgence ? "Annuler l'urgence" : "Urgence — en tête, part avec 3"} label={r.urgence ? "Annuler urg." : "Urgence"} active={r.urgence}
                       onClick={() => r.urgence ? cancelUrgence(r) : setUrgFor({ driver_id: r.driver_id, name: r.name, position: r.position })}

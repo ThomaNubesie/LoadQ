@@ -28,6 +28,7 @@ const ERR: Record<string, string> = {
   bad_seats: "Nombre de places invalide (1 à 14).",
   vehicle_not_found: "Véhicule introuvable.",
   not_found: "Chauffeur introuvable.",
+  restricted: "Accès restreint — demandez à Thomas.",
 };
 
 // Defined at module scope so inputs keep focus while typing.
@@ -65,7 +66,7 @@ const pill = (c: string) => ({ display: "inline-flex", alignItems: "center", pad
   fontSize: 13.5, color: "#fff", background: c, border: `1.5px solid ${c}`, WebkitTapHighlightColor: "transparent" } as const);
 
 export function DriverProfile({ driverId, onClose, onChanged }: { driverId: string; onClose: () => void; onChanged: () => void }) {
-  const [level, setLevel] = useState<"full" | "basic">("basic");
+  const [level, setLevel] = useState<"full" | "basic" | "limited">("basic");
   const [d, setD] = useState<Drv | null>(null);
   const [vehs, setVehs] = useState<Veh[]>([]);
   const [docs, setDocs] = useState<{ doc_type: string; label: string; status: string; expired: boolean; expires_on: string | null; notes: string | null }[]>([]);
@@ -148,6 +149,8 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [driverId]);
 
   const full = level === "full";
+  // A limited writer (2026-12-09, Yannick Kid): sees the driver, no phone / email / documents, edits nothing.
+  const limited = level === "limited";
 
   const addCar = async () => {
     if (!nv.make.trim()) return setVMsg({ t: "Choisissez la marque.", bad: true });
@@ -253,7 +256,7 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
 
             <Field label="NOM" value={f.full_name} onChange={(s) => setF({ ...f, full_name: s })} edit={full} />
             <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
-              <div style={{ flex: 1 }}><Field label="TÉLÉPHONE" value={f.phone} onChange={(s) => setF({ ...f, phone: s })} edit mode="tel" /></div>
+              {!limited && <div style={{ flex: 1 }}><Field label="TÉLÉPHONE" value={f.phone} onChange={(s) => setF({ ...f, phone: s })} edit mode="tel" /></div>}
               {d.phone && <a href={`tel:${d.phone}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#1F8A4C", color: "#fff",
                 borderRadius: 10, padding: "12px 14px", fontWeight: 800, textDecoration: "none" }}><Phone size={15} /> Appeler</a>}
             </div>
@@ -477,9 +480,9 @@ export function DriverProfile({ driverId, onClose, onChanged }: { driverId: stri
             <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
               <button onClick={onClose} style={{ flex: 1, padding: "14px 0", borderRadius: 12, border: "1.5px solid #D5DAE1",
                 background: "#fff", fontWeight: 800, fontSize: 15.5, color: "#3A4150" }}>Fermer</button>
-              <button disabled={busy} onClick={save} style={{ flex: 2, padding: "14px 0", borderRadius: 12, border: 0,
+              {!limited && <button disabled={busy} onClick={save} style={{ flex: 2, padding: "14px 0", borderRadius: 12, border: 0,
                 background: "#FF8A1A", color: "#fff", fontWeight: 800, fontSize: 15.5, opacity: busy ? .6 : 1 }}>
-                {busy ? "…" : "Enregistrer"}</button>
+                {busy ? "…" : "Enregistrer"}</button>}
             </div>
           </div>
         )}
