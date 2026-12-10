@@ -411,6 +411,12 @@ export default function ProfileScreen() {
                 <Text style={s.adminBtnText}>{lang === "fr" ? "Paiements" : "Payments"}</Text>
               </View>
             </TouchableOpacity>
+            <TouchableOpacity style={s.adminBtn} onPress={() => router.push("/(app)/admin-reviews" as any)} activeOpacity={0.85}>
+              <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
+                <Text style={{ color: "#F5A623", fontSize: 15 }}>★</Text>
+                <Text style={s.adminBtnText}>{lang === "fr" ? "Avis des clients" : "Client reviews"}</Text>
+              </View>
+            </TouchableOpacity>
             {isLead && (
               <TouchableOpacity style={s.adminBtn} onPress={() => router.push("/(app)/admin-team" as any)} activeOpacity={0.85}>
                 <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>

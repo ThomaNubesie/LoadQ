@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Alert, Lin
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import WorkPattern from "../../components/WorkPattern";
+import DriverReviewsCard from "../../components/DriverReviewsCard";
 import { useStrings } from "../../hooks/useStrings";
 import { supabase } from "../../services/supabase";
 import { Colors } from "../../constants/colors";
@@ -376,6 +377,7 @@ export default function AdminUserScreen() {
 
         {/* How often and on which weekdays he works (2026-12-08) — same block as the tablet profile */}
         {isDriver && <WorkPattern driverId={id} fr={fr} />}
+        {isDriver && <DriverReviewsCard driverId={id} fr={fr} />}
 
         <View style={s.card}>
           {editing ? (
