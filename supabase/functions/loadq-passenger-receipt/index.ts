@@ -90,7 +90,12 @@ Deno.serve(async (req) => {
       const rec: any = { seat_ids: rows.map((x) => x.seat_id), reference: r.reference, name: r.name, seats: rows.length };
       const route = `${place(r.zone)}, ${city(r.zone)} → ${(r.destination ?? "").replace(/\b\w/g, (m: string) => m.toUpperCase())}`;
       const car = [r.vehicle, r.plate].filter(Boolean).join(" · ");
-      const how = [...new Set(rows.map((x) => HOW[x.method] ?? "Interac"))].join(" + ");
+      // Receipt at departure (2026-12-10): a seat still unpaid is « à payer au chauffeur », not « payé ».
+      const paidRows = rows.filter((x) => x.status !== "awaiting"), dueRows = rows.filter((x) => x.status === "awaiting");
+      const paidC = paidRows.reduce((n, x) => n + (x.fare_cents ?? 0), 0), dueC = dueRows.reduce((n, x) => n + (x.fare_cents ?? 0), 0);
+      const how = [...new Set(paidRows.map((x) => HOW[x.method] ?? "Interac"))].join(" + ");
+      const dueLine = `À payer au chauffeur / To pay to the driver${r.driver_first ? ` (${r.driver_first})` : ""} : ${money(dueC)}`;
+      const moneyLines = [paidC ? `Payé / Paid : ${money(paidC)} (${how})` : "", dueC ? dueLine : ""].filter(Boolean).join("\n");
 
       // Per-customer link (2026-12-01, Thomas: track clicks on the receipt text). ?r=<reference>
       // lets loadq-install-hint mark THIS customer's seats as clicked (loadq_receipt_click).
@@ -102,7 +107,7 @@ ${dt(r.departed_at)}
 ${route}
 ${seatsFr} · ${r.driver}${car ? "\n" + car : ""}
 
-Payé / Paid : ${money(r.fare_cents)} (${how})
+${moneyLines}
 Réf. ${r.reference}
 
 Merci d'avoir voyagé avec LoadQ.
@@ -125,7 +130,8 @@ support@loadq.ca`;
         // only when the card renders — Twilio drops the whole message on a broken image. Not for the
         // catch-up mode (the seat row is gone, so there is no card to draw).
         let withMedia = false;
-        if (!Array.isArray(b.trip_refs) && rows[0]?.seat_id) {
+        // the card says « payé » — only for a fully paid receipt
+        if (!Array.isArray(b.trip_refs) && rows[0]?.seat_id && dueC === 0) {
           const media = `${Deno.env.get("SUPABASE_URL")}/functions/v1/loadq-receipt-card?seat=${rows[0].seat_id}`;
           try {
             const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
@@ -158,10 +164,12 @@ support@loadq.ca`;
 <tr><td style="color:#6B7280;padding:4px 0">Place / Seat</td><td align="right">${esc(seatsFr.replace(/^Places? /, ""))}</td></tr>
 <tr><td style="color:#6B7280;padding:4px 0">Chauffeur / Driver</td><td align="right">${esc(r.driver)}</td></tr>
 ${car ? `<tr><td style="color:#6B7280;padding:4px 0">Véhicule / Vehicle</td><td align="right">${esc(car)}</td></tr>` : ""}
-<tr><td style="color:#6B7280;padding:4px 0">Paiement / Payment</td><td align="right">${esc(how)}</td></tr>
+${paidC ? `<tr><td style="color:#6B7280;padding:4px 0">Paiement / Payment</td><td align="right">${esc(how)}</td></tr>` : ""}
 <tr><td style="color:#6B7280;padding:4px 0">Référence</td><td align="right"><code>${esc(r.reference)}</code></td></tr>
-<tr><td style="padding:11px 0 0;border-top:2px solid #15171C;font-weight:800;font-size:16px">Total payé / Paid</td>
-    <td align="right" style="padding:11px 0 0;border-top:2px solid #15171C;font-weight:800;font-size:16px">${money(r.fare_cents)}</td></tr>
+${paidC ? `<tr><td style="padding:11px 0 0;border-top:2px solid #15171C;font-weight:800;font-size:16px">Total payé / Paid</td>
+    <td align="right" style="padding:11px 0 0;border-top:2px solid #15171C;font-weight:800;font-size:16px">${money(paidC)}</td></tr>` : ""}
+${dueC ? `<tr><td style="padding:11px 0 0;border-top:2px solid #C62828;font-weight:800;font-size:16px;color:#C62828">À payer au chauffeur / To pay to the driver${r.driver_first ? ` (${esc(r.driver_first)})` : ""}</td>
+    <td align="right" style="padding:11px 0 0;border-top:2px solid #C62828;font-weight:800;font-size:16px;color:#C62828">${money(dueC)}</td></tr>` : ""}
 </table>
 <div style="color:#6B7280;font-size:11px;line-height:1.6;margin-top:20px;border-top:1px solid #E5E7EB;padding-top:12px">
 Merci d'avoir voyagé avec LoadQ. / Thank you for travelling with LoadQ.<br>
