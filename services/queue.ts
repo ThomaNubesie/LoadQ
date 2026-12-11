@@ -86,7 +86,7 @@ export const QueueAPI = {
     return data || [];
   },
 
-  async joinQueue(zoneId: string, vehicleId: string, destinationRegion: string) {
+  async joinQueue(zoneId: string, vehicleId: string, destinationRegion: string, coords?: { lat: number; lon: number } | null) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { error: "Not authenticated" };
     if (!destinationRegion) return { error: "Destination is required" };
@@ -101,14 +101,20 @@ export const QueueAPI = {
     if (!gate.ok) return { error: gate.reason };
 
     // 2026-12-11: the server only lets a driver onto a line when it knows he is AT the lot (position under
-    // 10 min old). A phone with background location off had no fresh position (Yannick Kid), so send a fresh
-    // fix now, right before joining. Best effort: no fix → the server's refusal explains what to do.
+    // 10 min old). A phone with background location off had no fresh position (Yannick Kid), so send one right
+    // before joining — without making the driver wait ("8 seconds is too much"): the position the Queue screen
+    // already holds, else the phone's last known (≤ 2 min, instant), else at most 2 s of fresh GPS.
     try {
-      const { status } = await Location.getForegroundPermissionsAsync();
-      if (status === "granted") {
-        const loc = await getCurrentLocationWithTimeout(8000);
-        if (loc) await supabase.rpc("update_my_location", { p_lat: loc.coords.latitude, p_lng: loc.coords.longitude });
+      let p = coords ?? null;
+      if (!p) {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status === "granted") {
+          const last = await Location.getLastKnownPositionAsync({ maxAge: 120_000 });
+          const loc = last ?? await getCurrentLocationWithTimeout(2000);
+          if (loc) p = { lat: loc.coords.latitude, lon: loc.coords.longitude };
+        }
       }
+      if (p) await supabase.rpc("update_my_location", { p_lat: p.lat, p_lng: p.lon });
     } catch { /* best effort */ }
 
     // 60-minute depart cooldown per zone: after a driver Departs from a

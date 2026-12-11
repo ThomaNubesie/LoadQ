@@ -407,7 +407,7 @@ export default function QueueScreen() {
   const doJoin = async (vehicleId: string, destinationRegion: string) => {
     if (!activeZone) return;
     setJoining(true);
-    const { error } = await QueueAPI.joinQueue(activeZone.id, vehicleId, destinationRegion);
+    const { error } = await QueueAPI.joinQueue(activeZone.id, vehicleId, destinationRegion, userCoords);
     setJoining(false);
     if (error === "raffle_in_progress") { setJoinError(t("raffleSelfJoinBlocked", { time: "7:00" })); return; }
     if (error) { setJoinError(error); return; }
