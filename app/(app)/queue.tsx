@@ -3,6 +3,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, Image, Modal, Alert, Linking, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from "react-native";
 import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
 import { QueueAPI } from "../../services/queue";
+import { supabase } from "../../services/supabase";
 import { MessagesAPI } from "../../services/messages";
 import { MessageEvents } from "../../services/messageEvents";
 import * as Location from "expo-location";
@@ -157,6 +158,9 @@ export default function QueueScreen() {
   };
   const [dropRegion,   setDropRegion]   = useState<RegionCode>("ottawa");
   const [userCoords,   setUserCoords]   = useState<{lat:number,lon:number}|null>(null);
+  // The principal admin may join from anywhere (2026-12-11) — the server allows it; the app must not stop him first.
+  const [isLead, setIsLead] = useState(false);
+  useEffect(() => { supabase.rpc("loadq_sheet_is_lead").then(({ data }) => setIsLead(data === true)); }, []);
   const [joining,      setJoining]      = useState(false);
   const [joinError,    setJoinError]    = useState("");
   const [myEntry,      setMyEntry]      = useState<QueueEntry|null>(null);
@@ -347,6 +351,7 @@ export default function QueueScreen() {
       return `${t.queueClosed} — ${t.queueClosedSub}`;
     }
     if (myEntry) return t.alreadyInQueue;
+    if (isLead) return null;   // principal admin: from anywhere
     if (!userCoords) return t.locationRequiredJoin;
     const dist = getDistanceKm(userCoords.lat, userCoords.lon, activeZone.latitude, activeZone.longitude);
     const allowedRadius = activeZone.radius_meters / 1000;
