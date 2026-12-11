@@ -44,6 +44,29 @@ export function Departures({ zone, dest, C, version, onChanged }: {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [cust, setCust] = useState<string | null>(null);
+  // 2026-12-11 (Thomas): recall a driver after « Parti » — principal admin. Back in loading or at a number,
+  // with his clients; from there they can be moved to another car.
+  const [isLead, setIsLead] = useState(false);
+  const [recall, setRecall] = useState<string | null>(null);
+  const [recallPos, setRecallPos] = useState("");
+  useEffect(() => { supabase.rpc("loadq_sheet_is_lead").then(({ data }) => setIsLead(data === true)); }, []);
+  const doRecall = async (r: Run, loading: boolean) => {
+    const pos = loading ? null : parseInt(recallPos, 10);
+    if (!loading && !(pos && pos > 0)) return say("Indiquez le numéro dans la file.", true);
+    setBusy(true);
+    const { data, error } = await supabase.rpc("loadq_list_recall", { p_entry_ref: r.entry_ref, p_pos: pos, p_loading: loading });
+    setBusy(false);
+    if (error || !data?.ok) {
+      const e = data?.error;
+      say(e === "payout_sent" ? "Déjà payé au chauffeur — rappel impossible."
+        : e === "already_queued" ? `${r.driver} est déjà dans une file.`
+        : e === "lead_only" ? "Réservé à l'administrateur principal." : (errText(e) ?? error?.message ?? "Rappel impossible."), true);
+    } else {
+      say(`${r.driver} rappelé ${loading ? "en chargement" : `au n° ${data.position}`} avec ${data.clients} client${data.clients > 1 ? "s" : ""} — touchez un client › Déplacer pour le changer de voiture.`);
+      setRecall(null); setRecallPos("");
+    }
+    await load(); onChanged();
+  };
 
   const load = useCallback(async () => {
     const { data } = await supabase.rpc("loadq_sheet_departures", { p_zone: zone, p_dest: dest });
@@ -109,6 +132,17 @@ export function Departures({ zone, dest, C, version, onChanged }: {
             </div>
             {isOpen && (
               <div style={{ padding: "0 18px 10px 43px" }}>
+                {isLead && !locked && (recall !== r.entry_ref
+                  ? <div style={{ padding: "4px 0 8px" }}><SmallBtn C={C} disabled={busy} onClick={() => { setRecall(r.entry_ref); setRecallPos(""); }}>↩ Rappeler dans la file</SmallBtn></div>
+                  : <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "6px 10px", margin: "2px 0 8px", border: `1.5px solid ${C.amber}`, borderRadius: 9 }}>
+                      <b style={{ fontSize: 13.5 }}>Rappeler {r.driver} avec ses {r.seats.length} client{r.seats.length > 1 ? "s" : ""} :</b>
+                      <SmallBtn C={C} disabled={busy} onClick={() => doRecall(r, true)}>En chargement</SmallBtn>
+                      <span style={{ fontSize: 13, color: C.ink2 }}>ou au n°</span>
+                      <input value={recallPos} onChange={(e) => setRecallPos(e.target.value.replace(/\D/g, ""))} inputMode="numeric"
+                        style={{ width: 52, padding: "6px 8px", borderRadius: 7, border: `1px solid ${C.line}`, fontSize: 14, fontWeight: 700, textAlign: "center", background: "transparent", color: "inherit" }} />
+                      <SmallBtn C={C} disabled={busy || !recallPos} onClick={() => doRecall(r, false)}>Rappeler</SmallBtn>
+                      <SmallBtn C={C} disabled={busy} onClick={() => setRecall(null)}>Annuler</SmallBtn>
+                    </div>)}
                 {r.seats.map((s) => (
                   <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: `1px solid ${C.ruleSoft}`, flexWrap: "wrap" }}>
                     <span style={{ width: 22, textAlign: "center", fontWeight: 800, color: C.faint }}>{s.seat_no}</span>

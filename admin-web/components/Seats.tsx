@@ -115,6 +115,13 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   useEffect(() => { supabase.rpc("loadq_parcel_dropoff_lots", { p_entry: entryId }).then(({ data }) => setLots(Array.isArray(data) ? data : [])); }, [entryId]);
   // How the customer pays, chosen at registration (2026-12-05): only Interac sends the instructions.
   const [payIntent, setPayIntent] = useState<"interac" | "cash" | null>(null);
+  // 2026-12-11 (Thomas): change the price when registering — principal admin / admins. Empty = the car's price.
+  const [price, setPrice] = useState("");
+  const [canPrice, setCanPrice] = useState(false);
+  useEffect(() => {
+    Promise.all([supabase.rpc("loadq_sheet_is_lead"), supabase.rpc("loadq_is_admin")])
+      .then(([a, b]) => setCanPrice(a.data === true || b.data === true));
+  }, []);
   // Known clients fill in as you type (2026-12-08): name or phone → loadq_customer_search.
   const [sugg, setSugg] = useState<{ id: string; name: string; phone: string | null; email: string | null; trips: number }[]>([]);
   const [picked, setPicked] = useState(false);
@@ -134,7 +141,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   };
   // Customer card + move to another driver (2026-12-03).
   const [custFor, setCustFor] = useState<string | null>(null);
-  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setPayIntent(null); };
+  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setPayIntent(null); setPrice(""); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
@@ -177,6 +184,12 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (kind === "passenger" && email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Courriel invalide · Invalid email.", true);
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
     if (!disc?.ok) return say(errText(disc?.error), true);
+    // A changed price is what the client sees and accepts (by-law: the rate before the trip).
+    if (canPrice && price.trim()) {
+      const c = Math.round(parseFloat(price.replace(",", ".")) * 100);
+      if (!Number.isFinite(c) || c < 0 || c > 100000) return say("Prix invalide · Invalid price.", true);
+      if (c !== disc.rate_cents) { disc.rate_cents = c; disc.estimate_cents = c; disc.custom_price = true; }
+    }
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
       kind, email: kind === "passenger" ? email.trim() : "", rName: rName.trim(), rPhone: rPhone.trim(), intent: payIntent,
       dropLot, dropAddr: dropAddr.trim(), payer });
@@ -193,6 +206,10 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     }).then((r) => r.data));
     if (!d?.ok) { setPending(null); return say(errText(d?.error), true); }
     const ids: string[] = d.ids ?? [];
+    if (p.disclosure?.custom_price) {
+      const { data: pr } = await supabase.rpc("loadq_seat_set_price", { p_ids: ids, p_cents: p.disclosure.rate_cents });
+      if (!pr?.ok) say("Place créée, mais le prix modifié n'a pas été enregistré.", true);
+    }
     if (p.kind === "parcel" || p.email) {
       const { data: det } = await supabase.rpc("loadq_seat_set_details", { p_ids: ids, p_email: p.email || null, p_kind: p.kind,
         p_recipient_name: p.kind === "parcel" ? p.rName : null, p_recipient_phone: p.kind === "parcel" ? (p.rPhone || null) : null });
@@ -443,6 +460,15 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                       background: payIntent === m ? (m === "interac" ? AZURE : C.green) : C.sheet, color: payIntent === m ? "#fff" : C.ink }}>
                       {m === "interac" ? "Interac" : "Comptant · Cash"}</span>))}
                 </div>
+                {canPrice && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: "1 1 120px" }}>Prix par place · Price per seat</span>
+                    <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal"
+                      placeholder={car ? (car.fare_cents / 100).toFixed(2).replace(".", ",") : ""}
+                      style={{ width: 90, padding: "9px 10px", borderRadius: 9, border: `1.5px solid ${price.trim() ? C.ink : C.line}`, fontSize: 15, fontWeight: 800, background: C.sheet, color: C.ink, textAlign: "right" }} />
+                    <span style={{ fontSize: 14, fontWeight: 700 }}>$</span>
+                    {price.trim() && <span onClick={() => setPrice("")} style={{ fontSize: 12.5, color: C.faint, cursor: "pointer" }}>prix normal</span>}
+                  </div>)}
                 <div style={{ display: "flex", gap: 8, marginTop: 9 }}>
                   <button disabled={busy} onClick={() => openSeat(n)} style={kind === "parcel" ? { ...btn(C, "dark"), background: PARCEL, borderColor: PARCEL } : btn(C, "dark")}>{kind === "parcel" ? "Ajouter le colis · Add parcel" : "Ajouter · Add"}</button>
                   <button onClick={resetForm} style={btn(C, "ghost")}>Annuler · Cancel</button>
