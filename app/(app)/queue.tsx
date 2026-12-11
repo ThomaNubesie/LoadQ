@@ -459,6 +459,21 @@ export default function QueueScreen() {
     return () => { sub.unsubscribe(); };
   }, [activeZone?.id]);
 
+  // « ⇄ partner · HH:MM » on both rows of a swap, until midnight — same as the tablet (2026-12-11, option A)
+  const [swaps, setSwaps] = useState<Record<string, { other_name: string; at: string }>>({});
+  const swapKey = entries.map(e => `${e.driver_id}:${e.position}`).join(",");
+  useEffect(() => {
+    if (!activeZone?.id) return;
+    const dests = [...new Set(entries.map(e => (e as any).destination_region).filter(Boolean))] as string[];
+    Promise.all(dests.map(d => supabase.rpc("loadq_swaps_today", { p_zone: activeZone.id, p_dest: d })))
+      .then(res => {
+        const m: Record<string, { other_name: string; at: string }> = {};
+        for (const r of res) if (Array.isArray(r.data)) for (const x of r.data as any[]) m[x.driver_id] = { other_name: x.other_name, at: x.at };
+        setSwaps(m);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeZone?.id, swapKey]);
+
   // Track my entry
   useEffect(() => {
     if (myId && entries.length > 0) {
@@ -615,6 +630,13 @@ export default function QueueScreen() {
           <View style={s.info}>
             <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
               <Text style={s.name} numberOfLines={1}>{entry.driver?.full_name || t.driverLabel}{isMe ? ` ${t.youSuffix}` : ""}{(entry as any).note ? ` (${(entry as any).note})` : ""}</Text>
+              {swaps[entry.driver_id] && !isEnded ? (
+                <View style={{ backgroundColor: "#FFF1E2", borderColor: "#FFC88F", borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 }}>
+                  <Text style={{ color: "#B85A00", fontSize: 11, fontWeight: "800" }} numberOfLines={1}>
+                    ⇄ {(swaps[entry.driver_id].other_name ?? "").split(" ")[0]} · {new Date(swaps[entry.driver_id].at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}
+                  </Text>
+                </View>
+              ) : null}
               {/* Urgence: the same siren the tablet shows, so the two boards read alike */}
               {entry.urgence_id && !isEnded ? (
                 <View style={s.urgenceBadge}>
