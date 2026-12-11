@@ -13,6 +13,7 @@ import { tryGetUserLocation } from "../../utils/gpsTimeout";
 import { useNow } from "../../hooks/useNow";
 import { PassengerBoardAPI, BoardCar, CityZone, formatFare, ratingLabel, vehicleLabel } from "../../services/passengerBoard";
 import PassengerBottomNav from "../../components/PassengerBottomNav";
+import RateTripSheet from "../../components/RateTripSheet";
 import SeatSvg from "../../components/SeatSvg";
 import ZoneMap from "../../components/ZoneMap";
 import { getVehicleImageUrl } from "../../utils/vehicleImage";
@@ -679,6 +680,8 @@ export default function BoardScreen() {
       </Modal>
 
       <PassengerBottomNav />
+      {/* « Notez votre voyage » — until each recent seat trip is rated (2026-12-11, option C) */}
+      <RateTripSheet />
     </SafeAreaView>
   );
 }
