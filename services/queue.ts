@@ -1,3 +1,5 @@
+import { getCurrentLocationWithTimeout } from "../utils/gpsTimeout";
+import * as Location from "expo-location";
 import { supabase } from "./supabase";
 import { QueueEntry, SeatStatus } from "../constants/types";
 import { isWithinHours } from "../utils/loadingTimer";
@@ -97,6 +99,17 @@ export const QueueAPI = {
 
     const gate = await this.canJoin();
     if (!gate.ok) return { error: gate.reason };
+
+    // 2026-12-11: the server only lets a driver onto a line when it knows he is AT the lot (position under
+    // 10 min old). A phone with background location off had no fresh position (Yannick Kid), so send a fresh
+    // fix now, right before joining. Best effort: no fix → the server's refusal explains what to do.
+    try {
+      const { status } = await Location.getForegroundPermissionsAsync();
+      if (status === "granted") {
+        const loc = await getCurrentLocationWithTimeout(8000);
+        if (loc) await supabase.rpc("update_my_location", { p_lat: loc.coords.latitude, p_lng: loc.coords.longitude });
+      }
+    } catch { /* best effort */ }
 
     // 60-minute depart cooldown per zone: after a driver Departs from a
     // zone, they can't rejoin THAT zone for 60 minutes. Prevents
