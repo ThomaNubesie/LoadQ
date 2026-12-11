@@ -156,6 +156,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [rows, setRows] = useState<Row[]>([]);
   // Ottawa label per driver (UG → Montréal daily rules) and the 14:00 roll call state.
   const [ottawa, setOttawa] = useState<Record<string, { ottawa: boolean }>>({});
+  // « ⇄ partner · HH:MM » on both rows of a swap, until midnight (2026-12-11, option A)
+  const [swaps, setSwaps] = useState<Record<string, { other_name: string; at: string }>>({});
   // GPS arrival / departure at this lot today, per driver (loadq_lot_visits).
   const [lotTimes, setLotTimes] = useState<Record<string, { arrived: string | null; left: string | null; here: boolean }>>({});
   const [roll, setRoll] = useState<any>(null);
@@ -235,6 +237,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     if (sheetErr || !Array.isArray(data)) return;        // keep the list on screen; next refresh retries
     setRows(data as Row[]);
     const ids = (data as Row[]).map((r) => r.driver_id);
+    supabase.rpc("loadq_swaps_today", { p_zone: line.zone_id, p_dest: line.destination }).then(({ data: sw }) => {
+      if (seq !== loadSeq.current || !Array.isArray(sw)) return;
+      const m: Record<string, { other_name: string; at: string }> = {};
+      for (const x of sw as any[]) m[x.driver_id] = { other_name: x.other_name, at: x.at };
+      setSwaps(m);
+    });
     const [{ data: ot }, { data: rc }, { data: lt }] = await Promise.all([
       ids.length ? supabase.rpc("loadq_ottawa_flags", { p_ids: ids }) : Promise.resolve({ data: {} } as any),
       supabase.rpc("loadq_rollcall_state", { p_zone: line.zone_id, p_dest: line.destination }),
@@ -609,6 +617,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                     <span onClick={() => setProfileFor(r.driver_id)} title="Voir le profil"
                       style={{ cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3, WebkitTapHighlightColor: "transparent" }}>{r.name}</span>
                     {r.status === "loading" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.green, borderRadius: 5, padding: "2px 7px", marginLeft: 8 }}>EN CHARGEMENT</span>}
+                    {swaps[r.driver_id] && <span title={`A échangé sa place avec ${swaps[r.driver_id].other_name}`} style={{ fontSize: 11, fontWeight: 800, color: "#B85A00", background: "#FFF1E2", border: "1px solid #FFC88F", borderRadius: 6, padding: "1px 7px", marginLeft: 6 }}>
+                      ⇄ {(swaps[r.driver_id].other_name ?? "").split(" ")[0]} · {new Date(swaps[r.driver_id].at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}</span>}
                     {r.urgence && <span title="urgence — part avec 3 passagers" style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.red, borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>URGENCE · 3 PLACES</span>}
                     {ottawa[r.driver_id]?.ottawa && <span title="Ottawa — passe en fin de file à 19 h (sauf s'il charge)" style={{ fontSize: 10.5, fontWeight: 800, color: "#1D4ED8", background: "#E6EEFF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>OTTAWA</span>}
                     {!r.verified && <span title="non vérifié" style={{ fontSize: 10.5, fontWeight: 800, color: C.amber, background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>NON VÉRIFIÉ</span>}
