@@ -785,7 +785,7 @@ const s = StyleSheet.create({
   inner:       { padding:20, paddingBottom:60 },
   loadingText: { color:Colors.t2, textAlign:"center" },
   loadingBlock:{ alignItems:"center", marginTop:60, gap:12 },
-  empty:       { alignItems:"center", marginTop:80 },
+  empty:       { alignItems:"center", justifyContent:"center", marginVertical:36, gap:8 },   // centered between the cards above and below (2026-12-11)
   emptyEmoji:  { fontSize:48, marginBottom:12 },
   emptyText:   { fontSize:16, color:Colors.t2 },
   openLoadingBtn:     { marginTop:20, paddingHorizontal:24, paddingVertical:12, backgroundColor:Colors.accent, borderRadius:10 },
