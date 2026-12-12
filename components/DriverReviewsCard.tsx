@@ -13,6 +13,11 @@ const DEST: Record<string, string> = { montreal: "Montréal", ottawa: "Ottawa", 
 export const StarsText = ({ n, size = 14 }: { n: number; size?: number }) => (
   <Text style={{ fontSize: size, color: STAR, letterSpacing: 1 }}>{"★".repeat(Math.round(n))}<Text style={{ color: Colors.border }}>{"★".repeat(5 - Math.round(n))}</Text></Text>);
 
+const TAG_FR: Record<string, string> = { on_time: "À l’heure", safe_driving: "Conduite prudente", friendly: "Aimable", clean_car: "Voiture propre", good_music: "Bonne musique",
+  late: "En retard", unsafe_driving: "Conduite dangereuse", rude: "Impoli", dirty_car: "Voiture sale", crowded: "Trop serré", wrong_dropoff: "Mauvais endroit de dépôt" };
+const TAG_EN: Record<string, string> = { on_time: "On time", safe_driving: "Safe driving", friendly: "Friendly", clean_car: "Clean car", good_music: "Good music",
+  late: "Late", unsafe_driving: "Unsafe driving", rude: "Rude", dirty_car: "Dirty car", crowded: "Too crowded", wrong_dropoff: "Wrong drop-off" };
+
 export function ReviewItems({ reviews, fr }: { reviews: Rev[]; fr: boolean }) {
   if (!reviews.length) return <Text style={{ color: Colors.t3, fontSize: 12.5, marginTop: 6 }}>{fr ? "Aucun avis encore." : "No reviews yet."}</Text>;
   return (<>{reviews.map((r, i) => (
@@ -25,7 +30,7 @@ export function ReviewItems({ reviews, fr }: { reviews: Rev[]; fr: boolean }) {
         {r.trip ? ` · ${r.trip}` : ""}{r.route ? ` · ${r.route.replace(/→ (\w+)$/, (_m, d) => `→ ${DEST[d] ?? d}`)}` : ""}
       </Text>
       {!!r.comment && <Text style={{ color: Colors.t1, fontSize: 13.5, marginTop: 4 }}>« {r.comment} »</Text>}
-      {!!r.tags?.length && <Text style={{ color: Colors.t2, fontSize: 11.5, marginTop: 3 }}>{r.tags.join(" · ")}</Text>}
+      {!!r.tags?.length && <Text style={{ color: Colors.t2, fontSize: 11.5, marginTop: 3 }}>{r.tags.map((k) => (fr ? TAG_FR : TAG_EN)[k] ?? k).join(" · ")}</Text>}
     </View>))}</>);
 }
 

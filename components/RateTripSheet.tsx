@@ -2,14 +2,14 @@
 // opens while a seat trip of the last 14 days is unrated (server: loadq_my_unrated_seat_trips). Stars + quick words + Send
 // (loadq_submit_review, kind 'seat', +250 pts). « Plus tard » closes it until the app is opened again.
 import { useCallback, useEffect, useState } from "react";
-import { Modal, View, Text, TouchableOpacity, Image, Pressable, StyleSheet, ActivityIndicator, AppState } from "react-native";
+import { Modal, View, Text, TouchableOpacity, Image, Pressable, StyleSheet, ActivityIndicator, AppState, TextInput, KeyboardAvoidingView, Platform } from "react-native";
+import { tagsFor } from "../constants/reviewTags";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../services/supabase";
 import { useStrings } from "../hooks/useStrings";
 
 type Trip = { id: string; departed_at: string | null; destination: string | null; origin: string | null;
   driver_first: string | null; driver_name: string | null; driver_photo: string | null };
-const TAGS = ["on_time", "safe_driving", "friendly", "clean_car", "good_music"] as const;
 const DEST: Record<string, string> = { montreal: "Montréal", ottawa: "Ottawa", quebec: "Québec", gatineau: "Gatineau" };
 const ORANGE = "#FF8A1A", INK = "#15171C", FAINT = "#8A909C";
 
@@ -23,6 +23,7 @@ export default function RateTripSheet() {
   const [open, setOpen] = useState(false);
   const [stars, setStars] = useState(0);
   const [tags, setTags] = useState<string[]>([]);
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -46,10 +47,10 @@ export default function RateTripSheet() {
   const send = async () => {
     if (!stars) return setErr(fr ? "Touchez une étoile." : "Tap a star.");
     setBusy(true); setErr(null);
-    const { data, error } = await supabase.rpc("loadq_submit_review", { p_trip_ref: trip.id, p_trip_kind: "seat", p_stars: stars, p_tags: tags, p_text: null });
+    const { data, error } = await supabase.rpc("loadq_submit_review", { p_trip_ref: trip.id, p_trip_kind: "seat", p_stars: stars, p_tags: tags, p_text: note.trim() || null });
     setBusy(false);
     if (error || !(data as any)?.ok) return setErr(fr ? "Envoi impossible, réessayez." : "Could not send, try again.");
-    setStars(0); setTags([]);
+    setStars(0); setTags([]); setNote("");
     const rest = trips.slice(1);
     setTrips(rest);
     if (!rest.length) setOpen(false);
@@ -62,6 +63,7 @@ export default function RateTripSheet() {
 
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={later}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={insets.top}>
       <Pressable style={s.dim} onPress={later} />
       <View style={[s.sheet, { paddingBottom: 16 + insets.bottom }]}>
         <View style={s.grab} />
@@ -76,12 +78,12 @@ export default function RateTripSheet() {
         </View>
         <View style={s.stars}>
           {[1, 2, 3, 4, 5].map((n) => (
-            <TouchableOpacity key={n} onPress={() => { setStars(n); setErr(null); }} hitSlop={6} accessibilityLabel={`${n}`}>
+            <TouchableOpacity key={n} onPress={() => { if ((n <= 3) !== (stars > 0 && stars <= 3)) setTags([]); setStars(n); setErr(null); }} hitSlop={6} accessibilityLabel={`${n}`}>
               <Text style={[s.star, { color: n <= stars ? "#F5A623" : "#E3E6EB" }]}>★</Text>
             </TouchableOpacity>))}
         </View>
         <View style={s.chips}>
-          {TAGS.map((k) => {
+          {tagsFor(stars).map((k) => {
             const on = tags.includes(k);
             return (
               <TouchableOpacity key={k} onPress={() => setTags((a) => on ? a.filter((x) => x !== k) : [...a, k])}
@@ -90,6 +92,9 @@ export default function RateTripSheet() {
               </TouchableOpacity>);
           })}
         </View>
+        <TextInput value={note} onChangeText={setNote} multiline maxLength={500}
+          placeholder={fr ? "Un commentaire ? (facultatif)" : "Any comment? (optional)"} placeholderTextColor={FAINT}
+          style={s.note} />
         {err && <Text style={s.err}>{err}</Text>}
         <TouchableOpacity onPress={send} disabled={busy} style={[s.send, !stars && { opacity: .55 }]}>
           {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.sendTxt}>{fr ? "Envoyer" : "Send"}</Text>}
@@ -98,6 +103,7 @@ export default function RateTripSheet() {
           <Text style={s.later}>{fr ? "Plus tard" : "Later"}{trips.length > 1 ? (fr ? ` · ${trips.length - 1} autre${trips.length > 2 ? "s" : ""} à noter` : ` · ${trips.length - 1} more to rate`) : ""}</Text>
         </TouchableOpacity>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -118,6 +124,7 @@ const s = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 12, justifyContent: "center" },
   chip: { borderWidth: 1, borderColor: "#D5DAE1", borderRadius: 16, paddingHorizontal: 11, paddingVertical: 6 },
   chipTxt: { fontSize: 13, fontWeight: "700", color: INK },
+  note: { borderWidth: 1, borderColor: "#D5DAE1", borderRadius: 12, padding: 11, minHeight: 60, maxHeight: 110, fontSize: 14.5, color: INK, marginTop: 12, textAlignVertical: "top" },
   err: { color: "#C62828", textAlign: "center", marginTop: 8, fontWeight: "700" },
   send: { backgroundColor: ORANGE, borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 14 },
   sendTxt: { color: "#fff", fontWeight: "900", fontSize: 16 },

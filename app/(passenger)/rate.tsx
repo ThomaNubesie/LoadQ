@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { tagsFor } from "../../constants/reviewTags";
 import { ChevronLeft, Star } from "lucide-react-native";
 import { useStrings } from "../../hooks/useStrings";
 import { Colors } from "../../constants/colors";
@@ -9,13 +10,6 @@ import { ReviewsAPI } from "../../services/reviews";
 import { getRegionName } from "../../constants/pricing";
 
 // Raw tag keys sent to loadq_rate_driver; labels localized via t().
-const TAGS = [
-  { key: "on_time",      label: "tag_on_time" },
-  { key: "safe_driving", label: "tag_safe_driving" },
-  { key: "friendly",     label: "tag_friendly" },
-  { key: "clean_car",    label: "tag_clean_car" },
-  { key: "good_music",   label: "tag_good_music" },
-] as const;
 
 function initials(name?: string): string {
   if (!name) return "?";
@@ -67,19 +61,19 @@ export default function RateScreen() {
 
         <View style={s.stars}>
           {[1, 2, 3, 4, 5].map(n => (
-            <TouchableOpacity key={n} onPress={() => { setStars(n); setErr(null); }} activeOpacity={0.7}>
+            <TouchableOpacity key={n} onPress={() => { if ((n <= 3) !== (stars > 0 && stars <= 3)) setTags(new Set()); setStars(n); setErr(null); }} activeOpacity={0.7}>
               <Star size={38} color={n <= stars ? Colors.yellow : Colors.cardAlt} fill={n <= stars ? Colors.yellow : "transparent"} />
             </TouchableOpacity>
           ))}
         </View>
 
-        <Text style={s.lbl}>{t("whatWentWell")}</Text>
+        <Text style={s.lbl}>{stars > 0 && stars <= 3 ? t("whatWentWrong") : t("whatWentWell")}</Text>
         <View style={s.tags}>
-          {TAGS.map(({ key, label }) => {
+          {tagsFor(stars).map((key) => { const label = `tag_${key}`;
             const on = tags.has(key);
             return (
               <TouchableOpacity key={key} style={[s.tag, on && s.tagOn]} onPress={() => toggleTag(key)} activeOpacity={0.8}>
-                <Text style={[s.tagTxt, on && s.tagTxtOn]}>{t(label)}</Text>
+                <Text style={[s.tagTxt, on && s.tagTxtOn]}>{t(label as any)}</Text>
               </TouchableOpacity>
             );
           })}
