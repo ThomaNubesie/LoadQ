@@ -233,8 +233,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       // one call for every car's seats — a dozen round trips on a tethered tablet otherwise
       supabase.rpc("loadq_sheet_seats", { p_zone: line.zone_id, p_dest: line.destination }),
     ]);
-    if (seq !== loadSeq.current) return;                 // a newer refresh is on its way
-    if (sheetErr || !Array.isArray(data)) return;        // keep the list on screen; next refresh retries
+    if (seq !== loadSeq.current) return true;            // a newer refresh is on its way
+    if (sheetErr || !Array.isArray(data)) return false;  // keep the list on screen; next refresh retries
     setRows(data as Row[]);
     const ids = (data as Row[]).map((r) => r.driver_id);
     supabase.rpc("loadq_swaps_today", { p_zone: line.zone_id, p_dest: line.destination }).then(({ data: sw }) => {
@@ -255,7 +255,24 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     if (Array.isArray(rq)) setReqs(rq as Req[]);
     if (Array.isArray(ab)) setAbsent(ab as Absent[]);
     if (st?.ok) setSeats(new Map((st.cars as CarSeats[]).map((c) => [c.entry_id, c])));
+    return true;
   }, [line]);
+
+  // The refresh button (2026-12-11, Thomas: "when i hit the refresh button it does not refresh"): it did reload, silently,
+  // on a 17-px icon, and a failed reload kept the old list without a word. Now: big target, spins, says when, says if it failed,
+  // and Départs reloads too. A failed reload offers a full page reload (expired session, new version).
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
+  const manualRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    const ok = await load();
+    setRefreshTick((n) => n + 1);
+    setRefreshing(false);
+    if (ok) setRefreshedAt(new Date().toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    else if (await ask.confirm("La liste n'a pas pu être actualisée (connexion ou session).\n\nRecharger la page ?", { ok: "Recharger" })) location.reload();
+  };
 
   useEffect(() => { load(); }, [load]);
   // The 14:00 window opens on the clock, not on a data change: re-check every minute.
@@ -520,7 +537,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
             {/* The move code: admins, and people given it (loadq_code_viewer — Yannick Kid, 2026-12-08) */}
             {(me.is_admin || me.can_code) && <AdminCode />}
             <ThemeSwitch theme={theme} setTheme={setTheme} />
-            <RefreshCw size={17} style={{ cursor: "pointer", opacity: busy ? .4 : .9 }} onClick={load} />
+            <span onClick={manualRefresh} title="Actualiser"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", padding: "6px 10px", borderRadius: 8, background: "rgba(255,255,255,.08)", WebkitTapHighlightColor: "transparent" }}>
+              <RefreshCw size={18} style={{ animation: refreshing ? "lqspin .8s linear infinite" : undefined }} />
+              <span style={{ fontSize: 12, opacity: .85 }}>{refreshing ? "…" : refreshedAt ? `à jour ${refreshedAt}` : "Actualiser"}</span>
+              <style>{"@keyframes lqspin{to{transform:rotate(360deg)}}"}</style>
+            </span>
             {/* Sign out — top right (2026-12-07), so the next writer signs in as themselves. */}
             <span onClick={async () => {
                 if (!await ask.confirm(`Déconnecter ${me.name ?? ""} de la tablette ?\nLe prochain écrivain devra se connecter avec son courriel.`, { ok: "Se déconnecter" })) return;
@@ -668,7 +690,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
 
         {line && (
           <Departures zone={line.zone_id} dest={line.destination} C={C}
-            version={rows.map((r) => r.entry_id).join(",") + "|" + Array.from(seats.values()).map((c) => c.seats.map((s) => s.status).join("")).join("")}
+            version={refreshTick + "|" + rows.map((r) => r.entry_id).join(",") + "|" + Array.from(seats.values()).map((c) => c.seats.map((s) => s.status).join("")).join("")}
             onChanged={() => load()} />
         )}
 
