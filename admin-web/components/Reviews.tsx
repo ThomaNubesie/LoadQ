@@ -10,6 +10,9 @@ const INK = "#15171C", INK2 = "#4A5260", FAINT = "#8A909C", LINE = "#E3E6EB", GR
 type Row = { driver_id: string; name: string; reviews: number; avg_stars: number; by_star: number[]; with_comment: number; last_at: string };
 type Rev = { at: string; stars: number; tags: string[] | null; comment: string | null; client: string | null; trip: string | null; route: string | null };
 const DEST: Record<string, string> = { montreal: "Montréal", ottawa: "Ottawa", quebec: "Québec", gatineau: "Gatineau" };
+// Quick words in French (2026-12-11): 4–5 stars positive, 1–3 stars what went wrong.
+const TAG: Record<string, string> = { on_time: "À l’heure", safe_driving: "Conduite prudente", friendly: "Aimable", clean_car: "Voiture propre", good_music: "Bonne musique",
+  late: "En retard", unsafe_driving: "Conduite dangereuse", rude: "Impoli", dirty_car: "Voiture sale", crowded: "Trop serré", wrong_dropoff: "Mauvais endroit de dépôt" };
 const when = (s: string) => new Date(s).toLocaleDateString("fr-CA", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 export const Stars = ({ n, size = 15 }: { n: number; size?: number }) => (
@@ -30,7 +33,7 @@ export function ReviewList({ reviews }: { reviews: Rev[] }) {
       </div>
       {r.comment && <div style={{ fontSize: 14, marginTop: 4, whiteSpace: "pre-wrap" }}>« {r.comment} »</div>}
       {r.tags && r.tags.length > 0 && <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5 }}>
-        {r.tags.map((t) => <span key={t} style={{ fontSize: 11.5, fontWeight: 700, color: INK2, background: GRID, borderRadius: 6, padding: "2px 7px" }}>{t}</span>)}</div>}
+        {r.tags.map((t) => <span key={t} style={{ fontSize: 11.5, fontWeight: 700, color: INK2, background: GRID, borderRadius: 6, padding: "2px 7px" }}>{TAG[t] ?? t}</span>)}</div>}
     </div>))}</>);
 }
 
