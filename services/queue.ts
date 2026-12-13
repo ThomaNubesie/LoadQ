@@ -38,7 +38,20 @@ export const QueueAPI = {
       return { ok: false, reason: "Your account has been blocked. Contact support for help." };
     }
     if (!driver.verified) {
-      return { ok: false, reason: "Your account is pending verification. An admin will review it shortly." };
+      // The server exempts admins and list writers from the verified rule
+      // (queue_entries_require_eligible returns before it checks `verified`),
+      // but this gate did not — so an unverified admin was refused by his own
+      // phone for something the database would have allowed. Thomas and
+      // Rodrigue hit this on 13 Dec. loadq_list_writer_me answers both
+      // exemptions in one call; if it fails we fall back to the profile flag.
+      let privileged = !!driver.is_admin;
+      try {
+        const { data: w } = await supabase.rpc("loadq_list_writer_me");
+        privileged = privileged || !!(w as any)?.is_admin || !!(w as any)?.can_write;
+      } catch { /* keep the profile flag */ }
+      if (!privileged) {
+        return { ok: false, reason: "Your account is pending verification. An admin will review it shortly." };
+      }
     }
     if (!driver.full_name?.trim() || !driver.phone?.trim() || !driver.dob || !driver.sex) {
       return { ok: false, reason: "Complete your profile (name, phone, date of birth, sex) before joining." };
