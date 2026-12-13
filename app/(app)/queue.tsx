@@ -557,6 +557,13 @@ export default function QueueScreen() {
 
   const isMyRegion = !activeZone || activeZone.region === userRegion || userRegion === null;
 
+  // Urgence cars sit below 1 and read « U1 », « U2 » per line (2026-12-12): nobody else is renumbered until 14:00.
+  const posLabel = (e: QueueEntry) => {
+    if (e.position > 0) return String(e.position);
+    const us = entries.filter(x => x.position <= 0 && x.status !== "ended" && (x as any).destination_region === (e as any).destination_region)
+      .map(x => x.position).sort((a, b) => a - b);
+    return `U${us.indexOf(e.position) + 1}`;
+  };
   const renderEntry = (entry: QueueEntry, idx: number) => {
     const vehicle  = entry.vehicle;
     const totalSeats = vehicle?.seats || 4;
@@ -613,7 +620,7 @@ export default function QueueScreen() {
           <View style={[s.pos, {
             backgroundColor: idx === 0 ? Colors.yellow : idx === 1 ? "#6B7280" : idx === 2 ? "#92400E" : Colors.card
           }]}>
-            <Text style={[s.posText, { color: idx < 3 ? "#000" : Colors.t2 }]}>{entry.position}</Text>
+            <Text style={[s.posText, { color: idx < 3 ? "#000" : Colors.t2 }]}>{posLabel(entry)}</Text>
           </View>
           <TouchableOpacity
             onPress={(e) => { e.stopPropagation?.(); setPreviewEntry(entry); }}
@@ -787,7 +794,7 @@ export default function QueueScreen() {
           <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 10, marginTop: -2 }}>
             <TouchableOpacity onPress={() => openAdminMove(entry)} style={{ backgroundColor: Colors.cardAlt, borderColor: Colors.border, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
               <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
-                <Text style={{ color: Colors.t1, fontWeight: "700", fontSize: 12 }}>#{entry.position}</Text>
+                <Text style={{ color: Colors.t1, fontWeight: "700", fontSize: 12 }}>#{posLabel(entry)}</Text>
                 <Pencil size={12} color={Colors.t1} strokeWidth={2} />
                 <Text style={{ color: Colors.t1, fontWeight: "700", fontSize: 12 }}>Move</Text>
               </View>
@@ -897,7 +904,7 @@ export default function QueueScreen() {
               <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
                 <TouchableOpacity style={[s.joinBtn, { flexDirection:"row", alignItems:"center", gap:6 }]} onPress={() => router.replace("/(app)/my-loading")} activeOpacity={0.85}>
                   <Text style={s.joinBtnText}>
-                    #{myEntry.position} · {myEntry.status === "loading" ? t.loadingNow : getRegionName(myEntry.destination_region)}
+                    #{posLabel(myEntry)} · {myEntry.status === "loading" ? t.loadingNow : getRegionName(myEntry.destination_region)}
                   </Text>
                   <ArrowRight size={11} color={Colors.accent} strokeWidth={2} />
                 </TouchableOpacity>
@@ -1039,7 +1046,8 @@ export default function QueueScreen() {
                     )}
                   </View>
                 </View>
-                {list.map((e, i) => renderEntry(e, i))}
+                {/* the loading car first, then U1, U2…, then 1, 2… (2026-12-12) */}
+                {[...list].sort((a, b) => (a.status === "loading" ? -1 : 0) - (b.status === "loading" ? -1 : 0) || a.position - b.position).map((e, i) => renderEntry(e, i))}
               </View>
             );
           })

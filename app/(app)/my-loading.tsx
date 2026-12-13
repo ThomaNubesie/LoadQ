@@ -424,7 +424,7 @@ export default function MyLoadingScreen() {
           <>
             <View style={s.carCard}>
               <Text style={s.carName}>{entry.vehicle?.make} {entry.vehicle?.model}</Text>
-              <Text style={s.carSub}>{entry.vehicle?.plate} · Slot #{entry.position}</Text>
+              <Text style={s.carSub}>{entry.vehicle?.plate} · Slot #{entry.position > 0 ? entry.position : "U"}</Text>
               {entry.load_start_at && (
                 <Text style={s.carDate}>
                   Loading: {new Date(entry.load_start_at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
