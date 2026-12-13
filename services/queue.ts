@@ -3,6 +3,7 @@ import { QueueEntry, SeatStatus } from "../constants/types";
 import { isWithinHours } from "../utils/loadingTimer";
 import { getZoneTimezone } from "../hooks/useZones";
 import { DriversAPI } from "./drivers";
+import { getCurrentLocationWithTimeout } from "../utils/gpsTimeout";
 
 // Postgres unique_violation. A queue_entries_zone_dest_position_uniq collision
 // means another driver grabbed the same position in the same instant — the
@@ -97,6 +98,15 @@ export const QueueAPI = {
 
     const gate = await this.canJoin();
     if (!gate.ok) return { error: gate.reason };
+
+    // Send a position before the insert. The server-side gate refuses anyone
+    // whose last fix is over 10 minutes old, and the screen's 60-second loop may
+    // not have run yet — without this, a driver who opens the app and taps Join
+    // straight away is refused for not being at a lot he is standing in.
+    try {
+      const fix = await getCurrentLocationWithTimeout(6000);
+      if (fix) await this.reportLocation(fix.coords.latitude, fix.coords.longitude);
+    } catch { /* best effort — the gate will say if it wasn't enough */ }
 
     // 60-minute depart cooldown per zone: after a driver Departs from a
     // zone, they can't rejoin THAT zone for 60 minutes. Prevents

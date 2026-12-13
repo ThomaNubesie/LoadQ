@@ -310,10 +310,16 @@ export default function QueueScreen() {
   useEffect(() => { coordsRef.current = userCoords; }, [userCoords]);
   const entryRef = useRef<QueueEntry | null>(null);
   useEffect(() => { entryRef.current = myEntry; }, [myEntry]);
+  // 2026-12-13: it also has to report BEFORE there is an entry. The insert gate
+  // (queue_entries_require_eligible) refuses anyone whose last position is over
+  // 10 minutes old, so a driver standing in the lot with no entry yet could not
+  // join — the app only told the server where he was once he was already on the
+  // line. Rodrigue hit this on 13 Dec; 51 verified drivers have never reported
+  // a position at all.
   useFocusEffect(useCallback(() => {
     const push = () => {
       const c = coordsRef.current;
-      if (c && entryRef.current) QueueAPI.reportLocation(c.lat, c.lon).catch(() => {});
+      if (c) QueueAPI.reportLocation(c.lat, c.lon).catch(() => {});
     };
     push();
     const iv = setInterval(push, 60_000);
