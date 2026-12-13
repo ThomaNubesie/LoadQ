@@ -84,8 +84,8 @@ export function SeatStrip({ car, C, onOpen }: { car: CarSeats | undefined; C: Pa
 }
 
 // ── the panel: fill seats, take the money, then let the car go ────────────────────────────
-export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, onDeparted }: {
-  entryId: string; driver: string; driverId?: string; C: Pal;
+export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, onDeparted, limited }: {
+  entryId: string; driver: string; driverId?: string; C: Pal; limited?: boolean;
   onClose: () => void; onChanged: () => void;
   onDeparted: (receipt: any) => void;
 }) {
@@ -490,8 +490,9 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 <Dot C={C} kind={s.status === "paid" ? "paid" : "owing"}>{n}</Dot>
                 <div style={{ flex: "1 1 170px", minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    <span onClick={() => setCustFor(s.id)} title="Voir le client"
-                      style={{ cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3 }}>{s.name ?? `Place ${n}`}</span>
+                    {/* limited writer (Yannick, 2026-12-12): registers and marks paid, but no client card */}
+                    <span onClick={() => !limited && setCustFor(s.id)} title={limited ? undefined : "Voir le client"}
+                      style={limited ? {} : { cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3 }}>{s.name ?? `Place ${n}`}</span>
                     {s.kind === "parcel" && <span style={{ fontSize: 10, fontWeight: 800, color: "#fff", background: PARCEL, borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>COLIS</span>}
                     {s.channel === "app" && <span style={{ fontSize: 10, fontWeight: 800, color: C.ink2, background: C.strip, border: `1px solid ${C.line}`, borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>APP</span>}
                   </div>

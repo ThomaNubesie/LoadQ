@@ -156,6 +156,9 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [rows, setRows] = useState<Row[]>([]);
   // Ottawa label per driver (UG → Montréal daily rules) and the 14:00 roll call state.
   const [ottawa, setOttawa] = useState<Record<string, { ottawa: boolean }>>({});
+  // Urgence cars sit below 1 and show « U1 », « U2 » (2026-12-12): nobody else is renumbered until 14:00.
+  const urgRank = rows.filter((x) => x.position <= 0).map((x) => x.position).sort((a, b) => a - b);
+  const num = (r: { position: number }) => r.position <= 0 ? `U${urgRank.indexOf(r.position) + 1}` : String(r.position);
   // « ⇄ partner · HH:MM » on both rows of a swap, until midnight (2026-12-11, option A)
   const [swaps, setSwaps] = useState<Record<string, { other_name: string; at: string }>>({});
   // GPS arrival / departure at this lot today, per driver (loadq_lot_visits).
@@ -310,7 +313,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   );
 
   const cancelUrgence = async (r: Row) => {
-    if (!await ask.confirm(`Annuler l'urgence de ${r.name} ? Elle ne comptera pas dans sa limite. Il garde le #${r.position}.`)) return;
+    if (!await ask.confirm(`Annuler l'urgence de ${r.name} ? Elle ne comptera pas dans sa limite. Il reprend son numéro${r.position <= 0 ? "" : ` (#${r.position})`}.`)) return;
     const { data } = await supabase.rpc("loadq_list_urgence_cancel", { p_entry: r.entry_id });
     if (!data?.ok) return say(urgErr(data), { bad: true });
     say(`Urgence annulée pour ${r.name}.`); load();
@@ -386,7 +389,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     setSwapFrom(null);
     let code: string | null = null;
     if (!me.is_admin) {
-      code = await askPrompt(`Échanger #${a.position} ${a.name} et #${r.position} ${r.name}.\nCode d'autorisation :`);
+      code = await askPrompt(`Échanger #${num(a)} ${a.name} et #${num(r)} ${r.name}.\nCode d'autorisation :`);
       if (!code) return;
     }
     setBusy(true);
@@ -405,7 +408,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   // next car starts immediately. Writer-gated: if this needed an admin, the
   // line would stall every time Thomas is unreachable.
   const markAbsent = async (r: Row) => {
-    if (!await ask.confirm(`Marquer ${r.name} (#${r.position}) ABSENT ?\n\nIl sort de la liste. Un admin pourra le remettre à son retour.`)) return;
+    if (!await ask.confirm(`Marquer ${r.name} (#${num(r)}) ABSENT ?\n\nIl sort de la liste. Un admin pourra le remettre à son retour.`)) return;
     const note = await askPrompt("Note (facultatif) — pourquoi est-il absent ?") || null;
     setBusy(true);
     const { data } = await supabase.rpc("loadq_list_absent", { p_entry: r.entry_id, p_note: note });
@@ -444,7 +447,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   };
 
   const move = async (r: Row) => {
-    const to = await askPrompt(`Déplacer ${r.name} du #${r.position} vers quel numéro ?`);
+    const to = await askPrompt(`Déplacer ${r.name} du #${num(r)} vers quel numéro ?`);
     if (!to || !/^\d+$/.test(to.trim())) return;
     let code: string | null = null;
     if (!me.is_admin) {
@@ -628,7 +631,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                 background: swapFrom?.entry_id === r.entry_id ? "#FFF6EC"
                   : r.status === "loading" ? C.loadRow : C.sheet,
               }}>
-                <div style={{ textAlign: "center", fontWeight: 800, fontSize: 17, color: C.rule, borderRight: `1px solid ${C.ruleSoft}`, alignSelf: "stretch", display: "flex", alignItems: "center", justifyContent: "center" }}>{r.position}</div>
+                <div style={{ textAlign: "center", fontWeight: 800, fontSize: 17, color: C.rule, borderRight: `1px solid ${C.ruleSoft}`, alignSelf: "stretch", display: "flex", alignItems: "center", justifyContent: "center", ...(r.position <= 0 ? { color: "#fff", background: C.red } : {}) }}>{num(r)}</div>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "4px 6px" }}>
                   {img
                     ? <img src={img} alt="" style={{ width: 92, height: "auto" }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} />
@@ -669,8 +672,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                     disabled={!online}><ArrowLeftRight size={17} /></IconBtn>
                   {/* Change the order (2026-11-30): move this driver to a number; others shift by one. */}
                   <IconBtn title="Déplacer à un autre numéro" label="Déplacer" onClick={() => move(r)} disabled={!online}><ArrowUpDown size={17} /></IconBtn>
-                  {!me.limited && <IconBtn title="Places et paiements — encaisser" label="Places / $" tone="pay"
-                    onClick={() => setSeatFor(r)} disabled={!online}><CreditCard size={18} /></IconBtn>}
+                  <IconBtn title="Places et paiements — encaisser" label="Places / $" tone="pay"
+                    onClick={() => setSeatFor(r)} disabled={!online}><CreditCard size={18} /></IconBtn>
                   {canGrant && (
                     <IconBtn title={r.urgence ? "Annuler l'urgence" : "Urgence — en tête, part avec 3"} label={r.urgence ? "Annuler urg." : "Urgence"} active={r.urgence}
                       onClick={() => r.urgence ? cancelUrgence(r) : setUrgFor({ driver_id: r.driver_id, name: r.name, position: r.position })}
@@ -731,7 +734,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       {findOpen && <FindDriver C={C} onClose={() => setFindOpen(false)} onPick={(id) => { setFindOpen(false); setProfileFor(id); }} />}
       {profileFor && <DriverProfile driverId={profileFor} onClose={() => setProfileFor(null)} onChanged={() => load()} />}
       {seatFor && (
-        <SeatPanel entryId={seatFor.entry_id} driver={seatFor.name} driverId={seatFor.driver_id} C={C}
+        <SeatPanel entryId={seatFor.entry_id} driver={seatFor.name} driverId={seatFor.driver_id} C={C} limited={!!me?.limited}
           onClose={() => setSeatFor(null)}
           onChanged={() => load()}
           onDeparted={(rec) => { const e = seatFor.entry_id; setSeatFor(null); load(); setReceipt({ r: rec, entry: e }); }} />
