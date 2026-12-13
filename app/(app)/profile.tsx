@@ -10,6 +10,7 @@ import { DriverDocsAPI } from "../../services/driverDocs";
 import { MessagesAPI } from "../../services/messages";
 import { supabase } from "../../services/supabase";
 import { useStrings, setLang } from "../../hooks/useStrings";
+import { MyReviewsCard } from "../../components/DriverReviewsCard";
 import { useAppUpdate } from "../../hooks/useAppUpdate";
 import { openStoreListing } from "../../utils/appStore";
 import HowToUse from "../../components/HowToUse";
@@ -228,6 +229,9 @@ export default function ProfileScreen() {
           <Text style={s.cardSub}>{docsVerified ? t.verifOpenSub : t.verifUploadSub}</Text>
         </TouchableOpacity>
 
+        {/* Mes avis — what clients said about me (2026-12-10); no client names */}
+        <MyReviewsCard fr={lang === "fr"} />
+
         {/* Interac — where passengers e-Transfer the fare */}
         <View style={[s.card, !(driver?.interac_email || driver?.interac_phone) && { borderColor: Colors.accent, borderWidth: 1 }]}>
           <View style={s.cardRow}>
@@ -409,6 +413,12 @@ export default function ProfileScreen() {
               <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
                 <Wallet size={16} color={Colors.accent} strokeWidth={2} />
                 <Text style={s.adminBtnText}>{lang === "fr" ? "Paiements" : "Payments"}</Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.adminBtn} onPress={() => router.push("/(app)/admin-reviews" as any)} activeOpacity={0.85}>
+              <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
+                <Text style={{ color: "#F5A623", fontSize: 15 }}>★</Text>
+                <Text style={s.adminBtnText}>{lang === "fr" ? "Avis des clients" : "Client reviews"}</Text>
               </View>
             </TouchableOpacity>
             {isLead && (

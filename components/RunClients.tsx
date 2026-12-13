@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { View, Text, TouchableOpacity, Alert, Linking } from "react-native";
 import { Colors } from "../constants/colors";
+import ParcelInfo from "./ParcelInfo";
 import { supabase } from "../services/supabase";
 
 export type RunSeat = {
@@ -86,12 +87,8 @@ export default function RunClients({ seats, fr, title, canCollect, onChanged, co
               {/* A parcel is handed to someone other than the person who booked it.
                   loadq_seats_for_entry has always returned the recipient; without
                   this the driver carried a parcel with no idea who to look for. */}
-              {s.kind === "parcel" && (s.recipient_name || s.recipient_phone) ? (
-                <Text style={{ color: Colors.t2, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
-                  {fr ? "Pour " : "For "}{s.recipient_name ?? "—"}
-                  {s.recipient_phone ? ` · ${s.recipient_phone}` : ""}
-                </Text>
-              ) : null}
+              {/* + drop-off and who pays (2026-12-10) */}
+              <ParcelInfo s={s as any} fr={fr} />
             </View>
             {(() => { const callNo = s.kind === "parcel" ? (s.recipient_phone ?? s.phone) : s.phone; return (
             !paid && !!callNo && (

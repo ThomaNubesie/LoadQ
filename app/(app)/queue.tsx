@@ -3,6 +3,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, Image, Modal, Alert, Linking, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from "react-native";
 import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
 import { QueueAPI } from "../../services/queue";
+import { supabase } from "../../services/supabase";
 import { MessagesAPI } from "../../services/messages";
 import { MessageEvents } from "../../services/messageEvents";
 import * as Location from "expo-location";
@@ -157,6 +158,9 @@ export default function QueueScreen() {
   };
   const [dropRegion,   setDropRegion]   = useState<RegionCode>("ottawa");
   const [userCoords,   setUserCoords]   = useState<{lat:number,lon:number}|null>(null);
+  // The principal admin may join from anywhere (2026-12-11) — the server allows it; the app must not stop him first.
+  const [isLead, setIsLead] = useState(false);
+  useEffect(() => { supabase.rpc("loadq_sheet_is_lead").then(({ data }) => setIsLead(data === true)); }, []);
   const [joining,      setJoining]      = useState(false);
   const [joinError,    setJoinError]    = useState("");
   const [myEntry,      setMyEntry]      = useState<QueueEntry|null>(null);
@@ -353,6 +357,7 @@ export default function QueueScreen() {
       return `${t.queueClosed} — ${t.queueClosedSub}`;
     }
     if (myEntry) return t.alreadyInQueue;
+    if (isLead) return null;   // principal admin: from anywhere
     if (!userCoords) return t.locationRequiredJoin;
     const dist = getDistanceKm(userCoords.lat, userCoords.lon, activeZone.latitude, activeZone.longitude);
     const allowedRadius = activeZone.radius_meters / 1000;
@@ -413,7 +418,7 @@ export default function QueueScreen() {
   const doJoin = async (vehicleId: string, destinationRegion: string) => {
     if (!activeZone) return;
     setJoining(true);
-    const { error } = await QueueAPI.joinQueue(activeZone.id, vehicleId, destinationRegion);
+    const { error } = await QueueAPI.joinQueue(activeZone.id, vehicleId, destinationRegion, userCoords);
     setJoining(false);
     if (error === "raffle_in_progress") { setJoinError(t("raffleSelfJoinBlocked", { time: "7:00" })); return; }
     if (error) { setJoinError(error); return; }
@@ -459,6 +464,21 @@ export default function QueueScreen() {
     });
     return () => { sub.unsubscribe(); };
   }, [activeZone?.id]);
+
+  // « ⇄ partner · HH:MM » on both rows of a swap, until midnight — same as the tablet (2026-12-11, option A)
+  const [swaps, setSwaps] = useState<Record<string, { other_name: string; at: string }>>({});
+  const swapKey = entries.map(e => `${e.driver_id}:${e.position}`).join(",");
+  useEffect(() => {
+    if (!activeZone?.id) return;
+    const dests = [...new Set(entries.map(e => (e as any).destination_region).filter(Boolean))] as string[];
+    Promise.all(dests.map(d => supabase.rpc("loadq_swaps_today", { p_zone: activeZone.id, p_dest: d })))
+      .then(res => {
+        const m: Record<string, { other_name: string; at: string }> = {};
+        for (const r of res) if (Array.isArray(r.data)) for (const x of r.data as any[]) m[x.driver_id] = { other_name: x.other_name, at: x.at };
+        setSwaps(m);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeZone?.id, swapKey]);
 
   // Track my entry
   useEffect(() => {
@@ -543,6 +563,13 @@ export default function QueueScreen() {
 
   const isMyRegion = !activeZone || activeZone.region === userRegion || userRegion === null;
 
+  // Urgence cars sit below 1 and read « U1 », « U2 » per line (2026-12-12): nobody else is renumbered until 14:00.
+  const posLabel = (e: QueueEntry) => {
+    if (e.position > 0) return String(e.position);
+    const us = entries.filter(x => x.position <= 0 && x.status !== "ended" && (x as any).destination_region === (e as any).destination_region)
+      .map(x => x.position).sort((a, b) => a - b);
+    return `U${us.indexOf(e.position) + 1}`;
+  };
   const renderEntry = (entry: QueueEntry, idx: number) => {
     const vehicle  = entry.vehicle;
     const totalSeats = vehicle?.seats || 4;
@@ -599,7 +626,7 @@ export default function QueueScreen() {
           <View style={[s.pos, {
             backgroundColor: idx === 0 ? Colors.yellow : idx === 1 ? "#6B7280" : idx === 2 ? "#92400E" : Colors.card
           }]}>
-            <Text style={[s.posText, { color: idx < 3 ? "#000" : Colors.t2 }]}>{entry.position}</Text>
+            <Text style={[s.posText, { color: idx < 3 ? "#000" : Colors.t2 }]}>{posLabel(entry)}</Text>
           </View>
           <TouchableOpacity
             onPress={(e) => { e.stopPropagation?.(); setPreviewEntry(entry); }}
@@ -616,6 +643,13 @@ export default function QueueScreen() {
           <View style={s.info}>
             <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
               <Text style={s.name} numberOfLines={1}>{entry.driver?.full_name || t.driverLabel}{isMe ? ` ${t.youSuffix}` : ""}{(entry as any).note ? ` (${(entry as any).note})` : ""}</Text>
+              {swaps[entry.driver_id] && !isEnded ? (
+                <View style={{ backgroundColor: "#FFF1E2", borderColor: "#FFC88F", borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 }}>
+                  <Text style={{ color: "#B85A00", fontSize: 11, fontWeight: "800" }} numberOfLines={1}>
+                    ⇄ {(swaps[entry.driver_id].other_name ?? "").split(" ")[0]} · {new Date(swaps[entry.driver_id].at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}
+                  </Text>
+                </View>
+              ) : null}
               {/* Urgence: the same siren the tablet shows, so the two boards read alike */}
               {entry.urgence_id && !isEnded ? (
                 <View style={s.urgenceBadge}>
@@ -766,7 +800,7 @@ export default function QueueScreen() {
           <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 10, marginTop: -2 }}>
             <TouchableOpacity onPress={() => openAdminMove(entry)} style={{ backgroundColor: Colors.cardAlt, borderColor: Colors.border, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
               <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
-                <Text style={{ color: Colors.t1, fontWeight: "700", fontSize: 12 }}>#{entry.position}</Text>
+                <Text style={{ color: Colors.t1, fontWeight: "700", fontSize: 12 }}>#{posLabel(entry)}</Text>
                 <Pencil size={12} color={Colors.t1} strokeWidth={2} />
                 <Text style={{ color: Colors.t1, fontWeight: "700", fontSize: 12 }}>Move</Text>
               </View>
@@ -876,7 +910,7 @@ export default function QueueScreen() {
               <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
                 <TouchableOpacity style={[s.joinBtn, { flexDirection:"row", alignItems:"center", gap:6 }]} onPress={() => router.replace("/(app)/my-loading")} activeOpacity={0.85}>
                   <Text style={s.joinBtnText}>
-                    #{myEntry.position} · {myEntry.status === "loading" ? t.loadingNow : getRegionName(myEntry.destination_region)}
+                    #{posLabel(myEntry)} · {myEntry.status === "loading" ? t.loadingNow : getRegionName(myEntry.destination_region)}
                   </Text>
                   <ArrowRight size={11} color={Colors.accent} strokeWidth={2} />
                 </TouchableOpacity>
@@ -1018,7 +1052,8 @@ export default function QueueScreen() {
                     )}
                   </View>
                 </View>
-                {list.map((e, i) => renderEntry(e, i))}
+                {/* the loading car first, then U1, U2…, then 1, 2… (2026-12-12) */}
+                {[...list].sort((a, b) => (a.status === "loading" ? -1 : 0) - (b.status === "loading" ? -1 : 0) || a.position - b.position).map((e, i) => renderEntry(e, i))}
               </View>
             );
           })

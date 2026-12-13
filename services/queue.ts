@@ -1,9 +1,10 @@
+import { getCurrentLocationWithTimeout } from "../utils/gpsTimeout";
+import * as Location from "expo-location";
 import { supabase } from "./supabase";
 import { QueueEntry, SeatStatus } from "../constants/types";
 import { isWithinHours } from "../utils/loadingTimer";
 import { getZoneTimezone } from "../hooks/useZones";
 import { DriversAPI } from "./drivers";
-import { getCurrentLocationWithTimeout } from "../utils/gpsTimeout";
 
 // Postgres unique_violation. A queue_entries_zone_dest_position_uniq collision
 // means another driver grabbed the same position in the same instant — the
@@ -85,7 +86,7 @@ export const QueueAPI = {
     return data || [];
   },
 
-  async joinQueue(zoneId: string, vehicleId: string, destinationRegion: string) {
+  async joinQueue(zoneId: string, vehicleId: string, destinationRegion: string, coords?: { lat: number; lon: number } | null) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { error: "Not authenticated" };
     if (!destinationRegion) return { error: "Destination is required" };
@@ -99,14 +100,22 @@ export const QueueAPI = {
     const gate = await this.canJoin();
     if (!gate.ok) return { error: gate.reason };
 
-    // Send a position before the insert. The server-side gate refuses anyone
-    // whose last fix is over 10 minutes old, and the screen's 60-second loop may
-    // not have run yet — without this, a driver who opens the app and taps Join
-    // straight away is refused for not being at a lot he is standing in.
+    // 2026-12-11: the server only lets a driver onto a line when it knows he is AT the lot (position under
+    // 10 min old). A phone with background location off had no fresh position (Yannick Kid), so send one right
+    // before joining — without making the driver wait ("8 seconds is too much"): the position the Queue screen
+    // already holds, else the phone's last known (≤ 2 min, instant), else at most 2 s of fresh GPS.
     try {
-      const fix = await getCurrentLocationWithTimeout(6000);
-      if (fix) await this.reportLocation(fix.coords.latitude, fix.coords.longitude);
-    } catch { /* best effort — the gate will say if it wasn't enough */ }
+      let p = coords ?? null;
+      if (!p) {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status === "granted") {
+          const last = await Location.getLastKnownPositionAsync({ maxAge: 120_000 });
+          const loc = last ?? await getCurrentLocationWithTimeout(2000);
+          if (loc) p = { lat: loc.coords.latitude, lon: loc.coords.longitude };
+        }
+      }
+      if (p) await supabase.rpc("update_my_location", { p_lat: p.lat, p_lng: p.lon });
+    } catch { /* best effort */ }
 
     // 60-minute depart cooldown per zone: after a driver Departs from a
     // zone, they can't rejoin THAT zone for 60 minutes. Prevents
