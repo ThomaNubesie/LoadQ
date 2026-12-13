@@ -22,7 +22,8 @@ const ERR: Record<string, string> = {
   forbidden: "Vous n'avez pas le droit de déplacer ce client.", same_car: "Le client est déjà dans cette voiture.",
 };
 
-export function CustomerCard({ seatId, C, onClose, onMoved }: { seatId: string; C: Pal; onClose: () => void; onMoved: (msg: string) => void }) {
+// moveOnly (2026-12-12): a limited writer (Yannick) transfers a client to another car — no client details, no money.
+export function CustomerCard({ seatId, C, onClose, onMoved, moveOnly }: { seatId: string; C: Pal; onClose: () => void; onMoved: (msg: string) => void; moveOnly?: { name: string } }) {
   const [d, setD] = useState<any>(null);
   const [profileId, setProfileId] = useState<string | null>(null);   // « Profil complet » (2026-12-08)
   const [targets, setTargets] = useState<Target[] | null>(null);
@@ -37,6 +38,7 @@ export function CustomerCard({ seatId, C, onClose, onMoved }: { seatId: string; 
   const [adjMsg, setAdjMsg] = useState("");
 
   useEffect(() => {
+    if (moveOnly) { setD({ ok: true, seat: { name: moveOnly.name } }); loadTargets(); return; }
     supabase.rpc("loadq_seat_customer", { p_seat: seatId }).then(({ data }) => setD(data?.ok ? data : { error: true }));
     supabase.rpc("loadq_customer_money", { p_seat: seatId }).then(({ data }) => setMoney(data?.ok ? data : null));
   }, [seatId]);
@@ -86,12 +88,14 @@ export function CustomerCard({ seatId, C, onClose, onMoved }: { seatId: string; 
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 17, fontWeight: 800 }}>{s?.name ?? (d?.error ? "Client introuvable" : "…")}
               {s?.kind === "parcel" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: "#8A5A14", borderRadius: 5, padding: "1.5px 6px", marginLeft: 8 }}>COLIS</span>}</div>
-            {s && <div style={{ fontSize: 12.5, color: C.ink2 }}>{s.kind === "parcel" ? "Expéditeur" : "Passager"} · réf. {s.reference}</div>}
+            {s && !moveOnly && <div style={{ fontSize: 12.5, color: C.ink2 }}>{s.kind === "parcel" ? "Expéditeur" : "Passager"} · réf. {s.reference}</div>}
+            {moveOnly && <div style={{ fontSize: 12.5, color: C.ink2 }}>Transférer vers une autre voiture</div>}
           </div>
           <span onClick={onClose} style={{ cursor: "pointer", color: C.faint, padding: 4 }}><X size={20} /></span>
         </div>
         {s && (
           <div style={{ padding: "8px 16px 14px" }}>
+            {!moveOnly && <>
             {profileId && <CustomerProfile id={profileId} onClose={() => setProfileId(null)} />}
             {(s.phone || s.email) && row("Contact", <Contact phone={s.phone} email={s.email} />)}
             {s.kind !== "parcel" && (
@@ -150,6 +154,7 @@ export function CustomerCard({ seatId, C, onClose, onMoved }: { seatId: string; 
                 </>)}
               </div>)}
             {adjMsg && <div style={{ marginTop: 8, color: C.green, fontWeight: 700, fontSize: 13.5 }}>{adjMsg}</div>}
+            </>}
 
             <div style={{ marginTop: 14 }}>
               {targets === null ? (

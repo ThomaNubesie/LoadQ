@@ -233,6 +233,12 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     const paidByCredit = (chk?.seats ?? []).some((x: any) => ids.includes(x.id) && x.method === "credit");
     if (paidByCredit) { say("Payé avec le crédit du client — aucun paiement à encaisser."); return; }
     // Only an Interac payer gets the Interac instructions (2026-12-05).
+    // Cash parcel (2026-12-12): sender and recipient still get the driver's name, phone and car — no Interac instructions.
+    if (p.intent === "cash" && p.kind === "parcel" && p.phone && ids[0]) {
+      const { data: tx } = await supabase.functions.invoke("loadq-seat-interac", { body: { seat_id: ids[0] } });
+      say(tx?.ok ? "Colis comptant — infos du chauffeur envoyées à l'expéditeur et au destinataire." : "Colis comptant — le texto n'est pas parti.", !tx?.ok);
+      return;
+    }
     if (p.intent === "cash") { say("Paiement comptant — encaissez avec « Comptant » quand vous recevez l'argent."); return; }
     if (p.phone && ids[0]) await sendInterac(ids[0], p.phone);
   };
@@ -361,6 +367,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   return (
     <Overlay onClose={onClose}>
       {custFor && <CustomerCard seatId={custFor} C={C} onClose={() => setCustFor(null)}
+        moveOnly={limited ? { name: car?.seats.find((x) => x.id === custFor)?.name ?? "Client" } : undefined}
         onMoved={async (m) => { if (m) setCustFor(null); await load(); onChanged(); if (m) say(m); }} />}
       <div style={{ background: C.sheet, color: C.ink, borderRadius: 16, width: "min(560px, 94vw)", maxHeight: "92vh", overflowY: "auto" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "15px 18px", borderBottom: `1px solid ${C.line}` }}>
@@ -491,8 +498,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 <div style={{ flex: "1 1 170px", minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {/* limited writer (Yannick, 2026-12-12): registers and marks paid, but no client card */}
-                    <span onClick={() => !limited && setCustFor(s.id)} title={limited ? undefined : "Voir le client"}
-                      style={limited ? {} : { cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3 }}>{s.name ?? `Place ${n}`}</span>
+                    <span onClick={() => setCustFor(s.id)} title={limited ? "Transférer vers une autre voiture" : "Voir le client"}
+                      style={{ cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3 }}>{s.name ?? `Place ${n}`}</span>
                     {s.kind === "parcel" && <span style={{ fontSize: 10, fontWeight: 800, color: "#fff", background: PARCEL, borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>COLIS</span>}
                     {s.channel === "app" && <span style={{ fontSize: 10, fontWeight: 800, color: C.ink2, background: C.strip, border: `1px solid ${C.line}`, borderRadius: 5, padding: "1.5px 6px", marginLeft: 7 }}>APP</span>}
                   </div>

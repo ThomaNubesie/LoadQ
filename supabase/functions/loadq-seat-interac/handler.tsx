@@ -29,7 +29,7 @@ const fr$ = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " $";
 const en$ = (c: number) => "$" + (c / 100).toFixed(2);
 
 type Seat = { seat_id: string; seat_no: number; seat_nos?: number[]; status: string; reference: string; fare_cents: number; passenger: string | null;
-  phone: string | null; driver: string | null; driver_phone?: string | null; make: string | null; model: string | null; color: string | null; plate: string | null;
+  phone: string | null; driver: string | null; driver_phone?: string | null; pay_intent?: string | null; make: string | null; model: string | null; color: string | null; plate: string | null;
   origin: string; destination: string;
   // 2026-12-05: for the time being the passenger pays the DRIVER (their preference: email, phone or both)
   pay_to_driver?: boolean; pay_to?: { pref: string | null; email: string | null; phone: string | null } | null;
@@ -186,23 +186,25 @@ function textParcel(s: Seat, who: "sender" | "recipient") {
   // who pays: split = both (half each); otherwise the one named in parcel_payer (sender-pays added 2026-12-12)
   const payer = s.parcel_payer === "sender" ? "sender" : "recipient";
   const pays = split || who === payer;
+  // Cash parcel (2026-12-12, wording approved): same text, « à payer comptant au chauffeur », no Interac instructions.
+  const cash = s.pay_intent === "cash";
   const other = who === "sender" ? (recip || null) : (sender || null);
   const toFr = s.pay_to_driver ? `directement à votre chauffeur${drv ? " " + drv : ""}, à ${destFr(s)}` : `à ${INTERAC_TO}`;
   const toEn = s.pay_to_driver ? `directly to your driver${drv ? " " + drv : ""}, to ${destEn(s)}` : `to ${INTERAC_TO}`;
   const fr = `Bonjour${name ? " " + name : ""}, ici LoadQ. ` +
     (who === "recipient" ? `${sender || "Quelqu'un"} vous envoie un colis` : `Votre colis pour ${recip || "le destinataire"} est`) +
     ` dans la ${car}, ${s.origin} → ${s.destination}. ` + drvFr +
-    (split ? `Le transport (${fr$(s.fare_cents)}) est partagé : votre part est de ${fr$(amt)}. `
-           : pays ? `Le transport (${fr$(amt)}) est à votre charge. `
-           : `Le transport (${fr$(s.fare_cents)}) est payé par ${other || (who === "sender" ? "le destinataire" : "l'expéditeur")}${who === "sender" ? " ; nous lui avons envoyé les instructions" : ""}. `) +
-    (pays ? `Pour payer, envoyez un virement Interac de ${fr$(amt)} ${toFr}. Si possible, écrivez ${s.reference} dans le message.` : "");
+    (split ? `Le transport (${fr$(s.fare_cents)}) est partagé : votre part est de ${fr$(amt)}${cash ? ", à payer comptant au chauffeur" : ""}. `
+           : pays ? `Le transport (${fr$(amt)}) est à votre charge${cash ? ", à payer comptant au chauffeur" : ""}. `
+           : `Le transport (${fr$(s.fare_cents)}) est payé par ${other || (who === "sender" ? "le destinataire" : "l'expéditeur")}${who === "sender" && !cash ? " ; nous lui avons envoyé les instructions" : ""}. `) +
+    (pays && !cash ? `Pour payer, envoyez un virement Interac de ${fr$(amt)} ${toFr}. Si possible, écrivez ${s.reference} dans le message.` : "");
   const en = `Hi${name ? " " + name : ""}, this is LoadQ. ` +
     (who === "recipient" ? `${sender || "Someone"} is sending you a parcel` : `Your parcel for ${recip || "the recipient"} is`) +
     ` in ${carE}, ${s.origin} → ${s.destination}. ` + drvEn +
-    (split ? `The delivery (${en$(s.fare_cents)}) is split: your share is ${en$(amt)}. `
-           : pays ? `The delivery (${en$(amt)}) is yours to pay. `
-           : `The delivery (${en$(s.fare_cents)}) is paid by ${other || (who === "sender" ? "the recipient" : "the sender")}${who === "sender" ? "; we sent them the instructions" : ""}. `) +
-    (pays ? `To pay, send an Interac e-Transfer of ${en$(amt)} ${toEn}. If you can, write ${s.reference} in the message.` : "");
+    (split ? `The delivery (${en$(s.fare_cents)}) is split: your share is ${en$(amt)}${cash ? ", in cash to the driver" : ""}. `
+           : pays ? `The delivery (${en$(amt)}) is yours to pay${cash ? ", in cash to the driver" : ""}. `
+           : `The delivery (${en$(s.fare_cents)}) is paid by ${other || (who === "sender" ? "the recipient" : "the sender")}${who === "sender" && !cash ? "; we sent them the instructions" : ""}. `) +
+    (pays && !cash ? `To pay, send an Interac e-Transfer of ${en$(amt)} ${toEn}. If you can, write ${s.reference} in the message.` : "");
   return `${fr}\n\n${en}`;
 }
 
@@ -237,7 +239,8 @@ Deno.serve(async (req) => {
     const s = await seat(String(b.seat_id ?? ""));
     if (!s || !s.seat_id) return json({ ok: false, error: "not_found" }, 404);
     if (s.status !== "awaiting") return json({ ok: false, error: "not_awaiting", status: s.status }, 400);
-    if (s.pay_to_driver && dests(s).length === 0) return json({ ok: false, error: "driver_no_interac" }, 400);
+    const cashParcel = s.kind === "parcel" && s.pay_intent === "cash";
+    if (s.pay_to_driver && !cashParcel && dests(s).length === 0) return json({ ok: false, error: "driver_no_interac" }, 400);
     const digits = (s.phone ?? "").replace(/\D/g, "").slice(-10);
     if (digits.length !== 10) return json({ ok: false, error: "no_phone" }, 400);
 
@@ -247,7 +250,10 @@ Deno.serve(async (req) => {
     // 2026-12-12: the sender-pays parcel also texts the recipient (driver's name, phone, car) — no payment for him
     const both = s.kind === "parcel" && (s.parcel_payer === "recipient" || s.parcel_payer === "split" || s.parcel_payer === "sender") && rdigits.length === 10
       && rdigits !== digits && (b.preview === true || (await setting("parcel_interac_both")) === "true");
-    const targets: { digits: string; body: string; card: boolean }[] = both
+    const targets: { digits: string; body: string; card: boolean }[] = cashParcel
+      ? [{ digits, body: textParcel(s, "sender"), card: false },
+         ...(rdigits.length === 10 && rdigits !== digits ? [{ digits: rdigits, body: textParcel(s, "recipient"), card: false }] : [])]
+      : both
       ? [{ digits, body: textParcel(s, "sender"), card: s.parcel_payer === "sender" },
          { digits: rdigits, body: textParcel(s, "recipient"), card: s.parcel_payer === "recipient" }]
       : [{ digits, body: textFor(s), card: true }];
