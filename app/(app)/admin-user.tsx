@@ -110,12 +110,10 @@ export default function AdminUserScreen() {
       // Real door-to-door / on-demand trips live in loadq_ride_requests (not the
       // legacy `trips` table). Show completed + in-flight ones; skip the
       // requested/quoted/cancelled/expired noise.
-      const { data: trips } = await supabase.from("loadq_ride_requests")
-        .select("id, status, origin_address, dest_address, fare_cents, scheduled_date, created_at")
-        .eq("passenger_id", id)
-        .in("status", ["completed", "picked_up", "arrived", "en_route", "assigned", "paid"])
-        .order("created_at", { ascending: false })
-        .limit(20);
+      // Through an RPC, not the table: fare_cents and driver_payout_cents are no
+      // longer granted to `authenticated`, because RLS is row-level and each party
+      // could otherwise read the other's number straight off the row (2026-12-14).
+      const { data: trips } = await supabase.rpc("loadq_admin_passenger_rides", { p_passenger: id, p_limit: 20 });
       setActivity((trips ?? []).map((t: any) => ({
         key: t.id, when: t.created_at,
         title: `${t.origin_address ?? "—"} → ${t.dest_address ?? "—"}`,
