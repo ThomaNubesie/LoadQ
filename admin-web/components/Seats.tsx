@@ -235,10 +235,12 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     const paidByCredit = (chk?.seats ?? []).some((x: any) => ids.includes(x.id) && x.method === "credit");
     if (paidByCredit) { say("Payé avec le crédit du client — aucun paiement à encaisser."); return; }
     // Only an Interac payer gets the Interac instructions (2026-12-05).
-    // Cash parcel (2026-12-12): sender and recipient still get the driver's name, phone and car — no Interac instructions.
-    if (p.intent === "cash" && p.kind === "parcel" && p.phone && ids[0]) {
+    // Cash (parcel 2026-12-12, passenger 2026-12-14): a text with the amount to pay in cash to the driver — no Interac.
+    if (p.intent === "cash" && p.phone && ids[0]) {
       const { data: tx } = await supabase.functions.invoke("loadq-seat-interac", { body: { seat_id: ids[0] } });
-      say(tx?.ok ? "Colis comptant — infos du chauffeur envoyées à l'expéditeur et au destinataire." : "Colis comptant — le texto n'est pas parti.", !tx?.ok);
+      say(tx?.ok
+        ? (p.kind === "parcel" ? "Colis comptant — infos du chauffeur envoyées à l'expéditeur et au destinataire." : `Comptant — texto envoyé au ${p.phone} (montant à payer au chauffeur).`)
+        : "Comptant — le texto n'est pas parti.", !tx?.ok);
       return;
     }
     if (p.intent === "cash") { say("Paiement comptant — encaissez avec « Comptant » quand vous recevez l'argent."); return; }

@@ -125,6 +125,22 @@ function Card({ s }: { s: Seat }) {
   );
 }
 
+// Cash passenger (2026-12-14, wording approved by Thomas): the amount, to pay in cash to the driver; receipt after departure.
+function textCash(s: Seat) {
+  const name = first(s.passenger), drv = first(s.driver), n = nos(s).length;
+  const car = `${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}`;
+  const carE = `${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}`;
+  const fr = `Bonjour${name ? " " + name : ""}, ici LoadQ. ` +
+    (many(s) ? `Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total, `
+             : `Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}, `) +
+    `à payer comptant à votre chauffeur${drv ? " " + drv : ""}. Réf. ${s.reference}. Votre reçu vous sera envoyé après le départ.`;
+  const en = `Hi${name ? " " + name : ""}, this is LoadQ. ` +
+    (many(s) ? `Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total, `
+             : `Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}, `) +
+    `to pay in cash to your driver${drv ? " " + drv : ""}. Ref. ${s.reference}. Your receipt will be sent after departure.`;
+  return `${fr}\n\n${en}`;
+}
+
 function textFor(s: Seat) {
   if (s.pay_to_driver) return textDriver(s);
   const name = first(s.passenger);
@@ -240,7 +256,8 @@ Deno.serve(async (req) => {
     if (!s || !s.seat_id) return json({ ok: false, error: "not_found" }, 404);
     if (s.status !== "awaiting") return json({ ok: false, error: "not_awaiting", status: s.status }, 400);
     const cashParcel = s.kind === "parcel" && s.pay_intent === "cash";
-    if (s.pay_to_driver && !cashParcel && dests(s).length === 0) return json({ ok: false, error: "driver_no_interac" }, 400);
+    const cashPassenger = s.kind !== "parcel" && s.pay_intent === "cash";
+    if (s.pay_to_driver && !cashParcel && !cashPassenger && dests(s).length === 0) return json({ ok: false, error: "driver_no_interac" }, 400);
     const digits = (s.phone ?? "").replace(/\D/g, "").slice(-10);
     if (digits.length !== 10) return json({ ok: false, error: "no_phone" }, 400);
 
@@ -250,7 +267,9 @@ Deno.serve(async (req) => {
     // 2026-12-12: the sender-pays parcel also texts the recipient (driver's name, phone, car) — no payment for him
     const both = s.kind === "parcel" && (s.parcel_payer === "recipient" || s.parcel_payer === "split" || s.parcel_payer === "sender") && rdigits.length === 10
       && rdigits !== digits && (b.preview === true || (await setting("parcel_interac_both")) === "true");
-    const targets: { digits: string; body: string; card: boolean }[] = cashParcel
+    const targets: { digits: string; body: string; card: boolean }[] = cashPassenger
+      ? [{ digits, body: textCash(s), card: false }]
+      : cashParcel
       ? [{ digits, body: textParcel(s, "sender"), card: false },
          ...(rdigits.length === 10 && rdigits !== digits ? [{ digits: rdigits, body: textParcel(s, "recipient"), card: false }] : [])]
       : both
