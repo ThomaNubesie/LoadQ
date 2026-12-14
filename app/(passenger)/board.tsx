@@ -1,7 +1,7 @@
 import { PointsPill } from "../../components/PointsCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Modal, Pressable, Image, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Star, MessageSquare, ChevronDown, X, Phone, Clock, Bell, Car, MapPin } from "lucide-react-native";
 import { useStrings } from "../../hooks/useStrings";
@@ -39,6 +39,10 @@ function countdown(iso: string | null, nowMs: number): string {
 export default function BoardScreen() {
   const router = useRouter();
   const { t, lang } = useStrings();
+  // Android draws under its own bottom bar (Expo 54 edge-to-edge): every bottom sheet leaves room for it, or the
+  // sheet's buttons sit under the phone's buttons (Joanie Ladouceur, 2026-12-13).
+  const insets = useSafeAreaInsets();
+  const sheetPad = { paddingBottom: 26 + insets.bottom };
   const { zones } = useZones();
   const { zoneId: paramZoneId } = useLocalSearchParams<{ zoneId?: string }>();
 
@@ -426,7 +430,7 @@ export default function BoardScreen() {
       {/* city / zone picker */}
       <Modal visible={pickerOpen} transparent animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <Pressable style={s.sheetDim} onPress={() => setPickerOpen(false)} />
-        <View style={[s.sheet, { maxHeight: "80%" }]}>
+        <View style={[s.sheet, sheetPad, { maxHeight: "80%" }]}>
           <View style={s.grip} />
           <Text style={s.sheetTitle}>{t("choosePickup")}</Text>
           {/* city chips */}
@@ -464,7 +468,7 @@ export default function BoardScreen() {
       {/* destination picker — the pills, given a name and somewhere to live */}
       <Modal visible={destOpen} transparent animationType="slide" onRequestClose={() => setDestOpen(false)}>
         <Pressable style={s.sheetDim} onPress={() => setDestOpen(false)} />
-        <View style={[s.sheet, { maxHeight: "70%" }]}>
+        <View style={[s.sheet, sheetPad, { maxHeight: "70%" }]}>
           <View style={s.grip} />
           <Text style={s.sheetTitle}>{t("boardCarsGoingTo")}</Text>
           <ScrollView style={{ maxHeight: 400 }}>
@@ -512,7 +516,7 @@ export default function BoardScreen() {
       {/* reserve sheet */}
       <Modal visible={!!reserveCar} transparent animationType="slide" onRequestClose={() => setReserveCar(null)}>
         <Pressable style={s.sheetDim} onPress={() => !reserving && setReserveCar(null)} />
-        <View style={s.sheet}>
+        <View style={[s.sheet, sheetPad]}>
           <View style={s.grip} />
           <Text style={s.sheetTitle}>{t("reserveSeatsTitle")}</Text>
           {reserveCar && (
@@ -551,7 +555,7 @@ export default function BoardScreen() {
       {/* Held-seat info sheet — reserved by another passenger, opens in ~15 min if no-show */}
       <Modal visible={!!heldCar} transparent animationType="slide" onRequestClose={() => setHeldCar(null)}>
         <Pressable style={s.sheetDim} onPress={() => setHeldCar(null)}>
-          <Pressable style={s.sheet} onPress={() => {}}>
+          <Pressable style={[s.sheet, sheetPad]} onPress={() => {}}>
             <View style={s.grip} />
             {heldCar && (
               <>
@@ -589,7 +593,7 @@ export default function BoardScreen() {
           keyboardVerticalOffset={0}
         >
         <Pressable style={s.sheetDim} onPress={() => setNotifyCar(null)}>
-          <Pressable style={s.sheet} onPress={() => {}}>
+          <Pressable style={[s.sheet, sheetPad]} onPress={() => {}}>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
                         contentContainerStyle={{ paddingBottom: 4 }}>
             <View style={s.grip} />
@@ -642,7 +646,7 @@ export default function BoardScreen() {
       {/* See other cars — the next queued cars after the one loading */}
       <Modal visible={otherCarsOpen} transparent animationType="slide" onRequestClose={() => setOtherCarsOpen(false)}>
         <Pressable style={s.sheetDim} onPress={() => setOtherCarsOpen(false)}>
-          <Pressable style={s.sheet} onPress={() => {}}>
+          <Pressable style={[s.sheet, sheetPad]} onPress={() => {}}>
             <View style={s.grip} />
             <Text style={s.sheetTitle}>{t("otherCarsTitle")}</Text>
             <Text style={s.otherCarsSub}>{t("otherCarsSub", { dest: getRegionName(dest) })}</Text>
