@@ -84,8 +84,10 @@ export function SeatStrip({ car, C, onOpen }: { car: CarSeats | undefined; C: Pa
 }
 
 // ── the panel: fill seats, take the money, then let the car go ────────────────────────────
-export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, onDeparted, limited }: {
+export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, onDeparted, limited, departed }: {
   entryId: string; driver: string; driverId?: string; C: Pal; limited?: boolean;
+  // opened from « Départs » for a car already gone (2026-12-13): add / remove / pay, no « Partir »
+  departed?: boolean;
   onClose: () => void; onChanged: () => void;
   onDeparted: (receipt: any) => void;
 }) {
@@ -603,11 +605,12 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
               {owing.length} place(s) à encaisser en route ({money(owing.reduce((n, s) => n + s.fare_cents, 0))}) — la voiture peut partir.
             </div>
           )}
-          <button disabled={busy || unmarked.length > 0 || seats.length === 0} onClick={depart}
+          {!departed && <button disabled={busy || unmarked.length > 0 || seats.length === 0} onClick={depart}
             style={{ ...btn(C, "dark"), width: "100%", padding: "13px 0", fontSize: 15,
               opacity: busy || unmarked.length > 0 || seats.length === 0 ? .4 : 1 }}>
             Partir — {money(gross)} payé{owing.length ? ` · ${money(owing.reduce((n, s) => n + s.fare_cents, 0))} en route` : ""}
-          </button>
+          </button>}
+          {departed && <div style={{ fontSize: 12.5, color: C.ink2, fontWeight: 700 }}>Voiture déjà partie — modifiable 3 h après le départ.</div>}
         </div>
 
         {msg && <Note C={C} bad={msg.bad}>{msg.t}</Note>}
@@ -837,6 +840,7 @@ const fmt = (s?: string) => s ? new Date(s).toLocaleString("fr-CA", { dateStyle:
 export function errText(e?: string) {
   return ({
     seat_taken: "Cette place est déjà prise.",
+    departed_over_3h: "Parti depuis plus de 3 h — seul l'administrateur principal peut encore ajouter ou retirer un client.",
     seat_is_paid: "Une place payée ne se libère pas — il faut un remboursement.",
     bad_method: "Mode de paiement inconnu.",
     not_enough_seats: "Pas assez de places libres dans cette voiture.",

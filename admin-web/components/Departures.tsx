@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ask } from "@/components/Ask";
 import { CustomerCard } from "@/components/CustomerCard";
+import { SeatPanel } from "@/components/Seats";
 import { Contact } from "@/components/Contact";
 import { money, errText } from "@/components/Seats";
 import { Bus, ChevronDown, ChevronRight } from "lucide-react";
@@ -44,6 +45,9 @@ export function Departures({ zone, dest, C, version, onChanged }: {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [cust, setCust] = useState<string | null>(null);
+  // 2026-12-13 (Thomas): a car marked gone stays editable for 3 h — add / remove passengers (principal admin: any time)
+  const [editRun, setEditRun] = useState<Run | null>(null);
+  const within3h = (r: Run) => Date.now() - new Date(r.departed_at).getTime() < 3 * 3600_000;
   // 2026-12-11 (Thomas): recall a driver after « Parti » — principal admin. Back in loading or at a number,
   // with his clients; from there they can be moved to another car.
   const [isLead, setIsLead] = useState(false);
@@ -101,6 +105,8 @@ export function Departures({ zone, dest, C, version, onChanged }: {
 
   return (
     <div style={{ borderTop: `1px solid ${C.line}`, background: C.sheet }}>
+      {editRun && <SeatPanel entryId={editRun.entry_ref} driver={editRun.driver} C={C as any} departed
+        onClose={() => setEditRun(null)} onChanged={() => { load(); onChanged(); }} onDeparted={() => {}} />}
       {cust && <CustomerCard seatId={cust} C={C as any} onClose={() => setCust(null)}
         onMoved={async (m) => { if (m) { setCust(null); say(m); } await load(); onChanged(); }} />}
       <div onClick={() => setAll((v) => !v)}
@@ -132,6 +138,9 @@ export function Departures({ zone, dest, C, version, onChanged }: {
             </div>
             {isOpen && (
               <div style={{ padding: "0 18px 10px 43px" }}>
+                {r.editable && !locked && (within3h(r) || isLead) && (
+                  <div style={{ padding: "4px 0 6px" }}><SmallBtn C={C} disabled={busy} onClick={() => setEditRun(r)}>
+                    ✎ Modifier les places{within3h(r) ? ` (jusqu'à ${new Date(new Date(r.departed_at).getTime() + 3 * 3600_000).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })})` : ""}</SmallBtn></div>)}
                 {isLead && !locked && (recall !== r.entry_ref
                   ? <div style={{ padding: "4px 0 8px" }}><SmallBtn C={C} disabled={busy} onClick={() => { setRecall(r.entry_ref); setRecallPos(""); }}>↩ Rappeler dans la file</SmallBtn></div>
                   : <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "6px 10px", margin: "2px 0 8px", border: `1.5px solid ${C.amber}`, borderRadius: 9 }}>
