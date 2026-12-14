@@ -52,20 +52,26 @@ const Arrow = ({ size = 30, color = ORANGE }: { size?: number; color?: string })
     <path d="M1 7h18M13 1l6 6-6 6" stroke={color} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
-const Row = ({ fr, en, v, big }: { fr: string; en: string; v: string; big?: boolean }) => (
+// Parcel receipt (2026-12-13, MacBook design, approved by Thomas): « Reçu de colis », each party's phone under the
+// name, a « Remise » row when handed over elsewhere, « Suivez vos colis ».
+const tel = (p?: string | null) => { const d = String(p ?? "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : null; };
+const Row = ({ fr, en, v, big, sub }: { fr: string; en: string; v: string; big?: boolean; sub?: string | null }) => (
   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: `2px solid ${LINE}` }}>
     <div style={{ display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", fontSize: 26, fontWeight: 700, color: SOFT }}>{fr}</div>
       <div style={{ display: "flex", fontSize: 20, color: MUTED, marginTop: 2 }}>{en}</div>
     </div>
-    <div style={{ display: "flex", fontSize: big ? 34 : 28, fontWeight: big ? 900 : 700, color: "#fff", maxWidth: 600, textAlign: "right", justifyContent: "flex-end" }}>{v}</div>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+      <div style={{ display: "flex", fontSize: big ? 34 : 28, fontWeight: big ? 900 : 700, color: "#fff", maxWidth: 600, textAlign: "right", justifyContent: "flex-end" }}>{v}</div>
+      {sub ? <div style={{ display: "flex", fontSize: 22, color: MUTED, marginTop: 2 }}>{sub}</div> : null}
+    </div>
   </div>
 );
 
 function Card({ d }: { d: any }) {
   const kind: "trip" | "credit" | "refund" = d.kind;
   const accent = kind === "credit" ? BLUE : kind === "refund" ? AMBER : GREEN;
-  const title = kind === "credit" ? ["Reçu de crédit", "Credit receipt"] : kind === "refund" ? ["Reçu de remboursement", "Refund receipt"] : ["Reçu de voyage", "Trip receipt"];
+  const title = kind === "credit" ? ["Reçu de crédit", "Credit receipt"] : kind === "refund" ? ["Reçu de remboursement", "Refund receipt"] : d.kind_seat === "parcel" ? ["Reçu de colis", "Parcel receipt"] : ["Reçu de voyage", "Trip receipt"];
   const amountLabel = kind === "credit" ? ["Montant crédité", "Amount credited"] : kind === "refund" ? ["Montant remboursé", "Amount refunded"] : ["Total payé", "Total paid"];
   const dest = DEST[d.destination] ?? cap(d.destination);
   const seats: number[] = d.seat_nos ?? [];
@@ -75,7 +81,7 @@ function Card({ d }: { d: any }) {
   const payFr = kind === "refund" ? (d.method === "cash" ? "comptant" : "virement Interac") : methods.map((m) => PAY_FR[m] ?? m).join(" + ");
   const payEn = kind === "refund" ? (d.method === "cash" ? "cash" : "Interac e-Transfer") : methods.map((m) => PAY_EN[m] ?? m).join(" + ");
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: 1080, height: 1500, backgroundColor: BG, fontFamily: "Inter", padding: "64px 64px 0" }}>
+    <div style={{ display: "flex", flexDirection: "column", width: 1080, height: d.kind_seat === "parcel" ? 1600 : 1500, backgroundColor: BG, fontFamily: "Inter", padding: "64px 64px 0" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
           <div style={{ display: "flex", fontSize: 58, fontWeight: 700, color: "#fff", letterSpacing: 0.5 }}>LOAD<span style={{ color: ORANGE }}>Q</span></div>
@@ -96,9 +102,10 @@ function Card({ d }: { d: any }) {
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", marginTop: 24 }}>
-        {d.name ? <Row fr={d.kind_seat === "parcel" ? "Expéditeur" : "Passager"} en={d.kind_seat === "parcel" ? "Sender" : "Passenger"} v={nameCase(d.name)} /> : null}
-        {d.kind_seat === "parcel" && d.recipient ? <Row fr="Destinataire" en="Recipient" v={nameCase(d.recipient)} /> : null}
-        {seats.length ? <Row fr={seats.length > 1 ? "Places" : "Place"} en={seats.length > 1 ? "Seats" : "Seat"} v={seats.join(", ")} /> : null}
+        {d.name ? <Row fr={d.kind_seat === "parcel" ? "Expéditeur" : "Passager"} en={d.kind_seat === "parcel" ? "Sender" : "Passenger"} v={nameCase(d.name)} sub={d.kind_seat === "parcel" ? tel(d.sender_phone) : null} /> : null}
+        {d.kind_seat === "parcel" && d.recipient ? <Row fr="Destinataire" en="Recipient" v={nameCase(d.recipient)} sub={tel(d.recipient_phone)} /> : null}
+        {d.kind_seat === "parcel" && d.dropoff ? <Row fr="Remise" en="Drop-off" v={d.dropoff} /> : null}
+        {seats.length && d.kind_seat !== "parcel" ? <Row fr={seats.length > 1 ? "Places" : "Place"} en={seats.length > 1 ? "Seats" : "Seat"} v={seats.join(", ")} /> : null}
         {d.driver ? <Row fr="Chauffeur" en="Driver" v={nameCase(d.driver)} /> : null}
         {car || d.plate ? <Row fr="Véhicule" en="Vehicle" v={[car, d.plate].filter(Boolean).join(" · ")} /> : null}
         {payFr ? <Row fr={kind === "refund" ? "Remboursé par" : "Paiement"} en={kind === "refund" ? "Refunded by" : "Payment"} v={payFr === payEn ? payFr : `${payFr} / ${payEn}`} /> : null}
@@ -130,7 +137,7 @@ function Card({ d }: { d: any }) {
             </div>
             <div style={{ display: "flex", fontSize: 30, fontWeight: 900, color: ORANGE }}>+3 000 pts</div>
           </div>
-          <div style={{ display: "flex", fontSize: 22, color: SOFT, marginTop: 6 }}>Promotions, offres et points · Deals, offers and points</div>
+          <div style={{ display: "flex", fontSize: 22, color: SOFT, marginTop: 6 }}>{d.kind_seat === "parcel" ? "Suivez vos colis · Track your parcels" : "Promotions, offres et points · Deals, offers and points"}</div>
           <div style={{ display: "flex", gap: 18, marginTop: 18 }}>
             <img src="https://loadq.ca/assets/badge-app-store.png?v=2" height={62} style={{ height: 62 }} />
             <img src="https://loadq.ca/assets/badge-google-play.png?v=2" height={62} style={{ height: 62 }} />
@@ -159,7 +166,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify(ledger ? { p_ledger: ledger } : { p_seat: seat }) });
     const d = r.ok ? await r.json() : null;
     if (!d) return new Response("not found", { status: 404 });
-    return new ImageResponse(<Card d={d} />, { width: 1080, height: 1500, fonts: await loadFonts(),
+    return new ImageResponse(<Card d={d} />, { width: 1080, height: d.kind_seat === "parcel" ? 1600 : 1500, fonts: await loadFonts(),
       headers: { "Cache-Control": "public, max-age=300" } });
   } catch (e) {
     return new Response("error", { status: 500 });
