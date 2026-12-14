@@ -14,7 +14,7 @@ export default function PointsScreen() {
   const { p, reload } = usePoints();
   const [refreshing, setRefreshing] = useState(false);
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.bg }} edges={["top", "left", "right"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.bg }} edges={["top", "left", "right", "bottom"]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 }}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={10}><ChevronLeft size={24} color={Colors.t1} /></TouchableOpacity>
         <Text style={{ color: Colors.t1, fontSize: 18, fontWeight: "900" }}>{t("ptsTitle")}</Text>

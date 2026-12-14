@@ -260,11 +260,15 @@ support@loadq.ca`;
       if (r.email && RESEND) {
         const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;color:#15171C">
 <div style="font-size:24px;font-weight:900;letter-spacing:-.5px">Load<span style="color:#FF8A1A">Q</span></div>
-<div style="color:#6B7280;font-size:13px;margin:2px 0 18px">Reçu de voyage · Trip receipt</div>
+<div style="color:#6B7280;font-size:13px;margin:2px 0 18px">${isParcel ? "Reçu de colis · Parcel receipt" : "Reçu de voyage · Trip receipt"}</div>
 <table width="100%" style="font-size:13px;border-collapse:collapse">
 <tr><td style="color:#6B7280;padding:4px 0">Date</td><td align="right">${esc(dt(r.departed_at))}</td></tr>
 <tr><td style="color:#6B7280;padding:4px 0">Trajet / Route</td><td align="right">${esc(route)}</td></tr>
-<tr><td style="color:#6B7280;padding:4px 0">Place / Seat</td><td align="right">${esc(seatsFr.replace(/^Places? /, ""))}</td></tr>
+${isParcel /* 2026-12-13: a parcel email names both parties and the drop-off, not a seat */
+  ? `<tr><td style="color:#6B7280;padding:4px 0">Expéditeur / Sender</td><td align="right">${esc(r.name ?? "—")}</td></tr>
+<tr><td style="color:#6B7280;padding:4px 0">Destinataire / Recipient</td><td align="right">${esc(r.recipient_name ?? "—")}</td></tr>
+${r.dropoff_note ? `<tr><td style="color:#6B7280;padding:4px 0">Remise / Drop-off</td><td align="right">${esc(r.dropoff_note)}</td></tr>` : ""}`
+  : `<tr><td style="color:#6B7280;padding:4px 0">Place / Seat</td><td align="right">${esc(seatsFr.replace(/^Places? /, ""))}</td></tr>`}
 <tr><td style="color:#6B7280;padding:4px 0">Chauffeur / Driver</td><td align="right">${esc(r.driver)}</td></tr>
 ${car ? `<tr><td style="color:#6B7280;padding:4px 0">Véhicule / Vehicle</td><td align="right">${esc(car)}</td></tr>` : ""}
 ${paidC ? `<tr><td style="color:#6B7280;padding:4px 0">Paiement / Payment</td><td align="right">${esc(how)}</td></tr>` : ""}
@@ -275,7 +279,7 @@ ${dueC ? `<tr><td style="padding:11px 0 0;border-top:2px solid #C62828;font-weig
     <td align="right" style="padding:11px 0 0;border-top:2px solid #C62828;font-weight:800;font-size:16px;color:#C62828">${money(dueC)}</td></tr>` : ""}
 </table>
 <div style="color:#6B7280;font-size:11px;line-height:1.6;margin-top:20px;border-top:1px solid #E5E7EB;padding-top:12px">
-Merci d'avoir voyagé avec LoadQ. / Thank you for travelling with LoadQ.<br>
+${isParcel ? "Merci d'avoir expédié avec LoadQ. / Thank you for shipping with LoadQ." : "Merci d'avoir voyagé avec LoadQ. / Thank you for travelling with LoadQ."}<br>
 </div>
 <div style="margin-top:18px;border:2px solid #FF8A1A;border-radius:14px;padding:14px 16px;text-align:center">
 <div style="font-size:19px;font-weight:900;color:#15171C;letter-spacing:.3px">TÉLÉCHARGEZ L'APP LOADQ</div>
