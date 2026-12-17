@@ -26,6 +26,7 @@ export type Seat = {
   status: "awaiting" | "paid"; fare_cents: number; reference: string; paid_at: string | null;
   // 2026-12-01: a package takes a seat at the seat price; name/phone = the sender.
   kind?: "passenger" | "parcel"; email?: string | null; recipient_name?: string | null; recipient_phone?: string | null;
+  parcel_eta?: string | null;   // estimated delivery, set at departure (2026-12-17)
   pay_intent?: "interac" | "cash" | null; to_driver?: boolean; fee_cents?: number;
   parcel_dropoff?: string | null; parcel_dropoff_lot_address?: string | null; parcel_address?: string | null; parcel_payer?: "sender" | "recipient" | "split" | null;
 };
@@ -520,6 +521,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                   {s.kind === "parcel" && (s.parcel_dropoff || s.parcel_address || s.parcel_payer) && (
                     <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>
                       Dépôt : <b>{s.parcel_address || s.parcel_dropoff || "—"}</b>{s.parcel_address && s.parcel_dropoff ? ` (lot ${s.parcel_dropoff})` : ""}
+                      {s.parcel_eta && <> · Livraison estimée : <b>{new Date(s.parcel_eta).toLocaleString("fr-CA", { timeZone: "America/Toronto", weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(/(\d{1,2}):(\d{2})/, "$1 h $2")}</b></>}
                       {s.parcel_payer && <> · Payé par : <b>{{ sender: "l'expéditeur", recipient: "le destinataire", split: "les deux (partagé)" }[s.parcel_payer]}</b></>}
                     </div>)}
                   <div style={{ fontSize: 12, color: C.ink2, marginTop: 1 }}>

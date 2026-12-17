@@ -20,7 +20,7 @@ export type RunSeat = {
   id: string; seat_no: number; name: string | null; phone: string | null; kind: string | null;
   recipient_name: string | null; status: "awaiting" | "paid"; method: string | null;
   pay_intent: "interac" | "cash" | null; to_driver: boolean; fare_cents: number; reference: string;
-  recipient_phone?: string | null; parcel_dropoff?: string | null; parcel_address?: string | null; parcel_payer?: string | null;
+  recipient_phone?: string | null; parcel_eta?: string | null; parcel_dropoff?: string | null; parcel_address?: string | null; parcel_payer?: string | null;
 };
 type Run = {
   entry_ref: string; driver: string; driver_phone: string | null; car: string | null; plate: string | null;
@@ -164,6 +164,7 @@ export function Departures({ zone, dest, C, version, onChanged }: {
                         <div style={{ fontSize: 12, color: "#8A5A14", fontWeight: 700, marginTop: 1 }}>
                           → {s.recipient_name ?? "?"}{s.recipient_phone ? <> <Contact phone={s.recipient_phone} size={12} color="#8A5A14" /></> : null}
                           {(s.parcel_address || s.parcel_dropoff) ? ` · dépôt : ${s.parcel_address || s.parcel_dropoff}` : ""}
+                          {s.parcel_eta ? ` · livraison estimée ${new Date(s.parcel_eta).toLocaleString("fr-CA", { timeZone: "America/Toronto", weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(/(\d{1,2}):(\d{2})/, "$1 h $2")}` : ""}
                           {s.parcel_payer ? ` · payé par ${{ sender: "l'expéditeur", recipient: "le destinataire", split: "les deux" }[s.parcel_payer as "sender"] ?? s.parcel_payer}` : ""}
                         </div>)}
                       {s.phone && <span style={{ marginLeft: 8 }}><Contact phone={s.phone} size={12.5} /></span>}
