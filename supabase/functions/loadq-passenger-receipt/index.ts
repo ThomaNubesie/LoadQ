@@ -142,7 +142,9 @@ Deno.serve(async (req)=>{
       const parcelLines = isParcel ? [
         `Expéditeur / Sender : ${r.name ?? "—"}`,
         `Destinataire / Recipient : ${r.recipient_name ?? "—"}`,
-        r.dropoff_note ? `Remise / Drop-off : ${r.dropoff_note}` : ""
+        // 2026-12-17 (Thomas): where it left from and where it is delivered
+        `Départ / From : ${place(r.zone)}, ${city(r.zone)}`,
+        `Livraison / Delivery : ${r.dropoff_note ?? (r.destination ?? "").replace(/\b\w/g, (m)=>m.toUpperCase())}`
       ].filter(Boolean).join("\n") + "\n" : "";
       const sms = `LoadQ — ${isParcel ? "reçu de colis / parcel receipt" : "reçu / receipt"}
 
@@ -267,7 +269,8 @@ support@loadq.ca`;
 ${isParcel /* 2026-12-13: a parcel email names both parties and the drop-off, not a seat */
   ? `<tr><td style="color:#6B7280;padding:4px 0">Expéditeur / Sender</td><td align="right">${esc(r.name ?? "—")}</td></tr>
 <tr><td style="color:#6B7280;padding:4px 0">Destinataire / Recipient</td><td align="right">${esc(r.recipient_name ?? "—")}</td></tr>
-${r.dropoff_note ? `<tr><td style="color:#6B7280;padding:4px 0">Remise / Drop-off</td><td align="right">${esc(r.dropoff_note)}</td></tr>` : ""}`
+<tr><td style="color:#6B7280;padding:4px 0">Départ / From</td><td align="right">${esc(`${place(r.zone)}, ${city(r.zone)}`)}</td></tr>
+<tr><td style="color:#6B7280;padding:4px 0">Livraison / Delivery</td><td align="right">${esc(r.dropoff_note ?? (r.destination ?? "").replace(/\b\w/g, (m)=>m.toUpperCase()))}</td></tr>`
   : `<tr><td style="color:#6B7280;padding:4px 0">Place / Seat</td><td align="right">${esc(seatsFr.replace(/^Places? /, ""))}</td></tr>`}
 <tr><td style="color:#6B7280;padding:4px 0">Chauffeur / Driver</td><td align="right">${esc(r.driver)}</td></tr>
 ${car ? `<tr><td style="color:#6B7280;padding:4px 0">Véhicule / Vehicle</td><td align="right">${esc(car)}</td></tr>` : ""}

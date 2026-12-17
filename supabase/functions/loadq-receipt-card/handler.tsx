@@ -81,7 +81,7 @@ function Card({ d }: { d: any }) {
   const payFr = kind === "refund" ? (d.method === "cash" ? "comptant" : "virement Interac") : methods.map((m) => PAY_FR[m] ?? m).join(" + ");
   const payEn = kind === "refund" ? (d.method === "cash" ? "cash" : "Interac e-Transfer") : methods.map((m) => PAY_EN[m] ?? m).join(" + ");
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: 1080, height: d.kind_seat === "parcel" ? 1600 : 1500, backgroundColor: BG, fontFamily: "Inter", padding: "64px 64px 0" }}>
+    <div style={{ display: "flex", flexDirection: "column", width: 1080, height: d.kind_seat === "parcel" ? 1680 : 1500, backgroundColor: BG, fontFamily: "Inter", padding: "64px 64px 0" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
           <div style={{ display: "flex", fontSize: 58, fontWeight: 700, color: "#fff", letterSpacing: 0.5 }}>LOAD<span style={{ color: ORANGE }}>Q</span></div>
@@ -104,7 +104,9 @@ function Card({ d }: { d: any }) {
       <div style={{ display: "flex", flexDirection: "column", marginTop: 24 }}>
         {d.name ? <Row fr={d.kind_seat === "parcel" ? "Expéditeur" : "Passager"} en={d.kind_seat === "parcel" ? "Sender" : "Passenger"} v={nameCase(d.name)} sub={d.kind_seat === "parcel" ? tel(d.sender_phone) : null} /> : null}
         {d.kind_seat === "parcel" && d.recipient ? <Row fr="Destinataire" en="Recipient" v={nameCase(d.recipient)} sub={tel(d.recipient_phone)} /> : null}
-        {d.kind_seat === "parcel" && d.dropoff ? <Row fr="Remise" en="Drop-off" v={d.dropoff} /> : null}
+        {/* 2026-12-17 (Thomas): a parcel receipt states where it left from and where it is delivered */}
+        {d.kind_seat === "parcel" ? <Row fr="Départ" en="From" v={`${d.zone_name ?? ""}${d.city ? `, ${d.city}` : ""}`} /> : null}
+        {d.kind_seat === "parcel" ? <Row fr="Livraison" en="Delivery" v={d.dropoff ?? dest} /> : null}
         {seats.length && d.kind_seat !== "parcel" ? <Row fr={seats.length > 1 ? "Places" : "Place"} en={seats.length > 1 ? "Seats" : "Seat"} v={seats.join(", ")} /> : null}
         {d.driver ? <Row fr="Chauffeur" en="Driver" v={nameCase(d.driver)} /> : null}
         {car || d.plate ? <Row fr="Véhicule" en="Vehicle" v={[car, d.plate].filter(Boolean).join(" · ")} /> : null}
@@ -166,7 +168,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify(ledger ? { p_ledger: ledger } : { p_seat: seat }) });
     const d = r.ok ? await r.json() : null;
     if (!d) return new Response("not found", { status: 404 });
-    return new ImageResponse(<Card d={d} />, { width: 1080, height: d.kind_seat === "parcel" ? 1600 : 1500, fonts: await loadFonts(),
+    return new ImageResponse(<Card d={d} />, { width: 1080, height: d.kind_seat === "parcel" ? 1680 : 1500, fonts: await loadFonts(),
       headers: { "Cache-Control": "public, max-age=300" } });
   } catch (e) {
     return new Response("error", { status: 500 });
