@@ -110,6 +110,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const [kind, setKind] = useState<"passenger" | "parcel">("passenger");
   const [email, setEmail] = useState("");
   const [rName, setRName] = useState(""); const [rPhone, setRPhone] = useState("");
+  const [rEmail, setREmail] = useState("");   // parcel: recipient's email (2026-12-17); the sender's goes in « email »
   // Parcel drop-off and payer (2026-12-10): a lot in the destination city, a precise address if asked, who pays.
   const [lots, setLots] = useState<{ id: string; name: string; address: string | null }[]>([]);
   const [dropLot, setDropLot] = useState(""); const [dropAddr, setDropAddr] = useState("");
@@ -143,14 +144,14 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   };
   // Customer card + move to another driver (2026-12-03).
   const [custFor, setCustFor] = useState<string | null>(null);
-  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setPayIntent(null); setPrice(""); };
+  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setREmail(""); setPayIntent(null); setPrice(""); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
   const [copied, setCopied] = useState(false);
   // A seat awaiting the passenger's yes/no, with what they are being shown.
   const [pending, setPending] = useState<{ seat_no: number; name: string; phone: string; count: number; disclosure: any;
-    kind: "passenger" | "parcel"; email: string; rName: string; rPhone: string; intent: "interac" | "cash";
+    kind: "passenger" | "parcel"; email: string; rName: string; rPhone: string; rEmail?: string; intent: "interac" | "cash";
     dropLot?: string; dropAddr?: string; payer?: "sender" | "recipient" | "split" | null } | null>(null);
 
   const load = async () => {
@@ -184,6 +185,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (kind === "passenger" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Le courriel du passager (ex. nom@exemple.com) · Passenger's email (e.g. name@example.com).", true);
     if (!payIntent) return say("Choisissez le paiement : Interac ou Comptant · Choose payment: Interac or Cash.", true);
     if (kind === "passenger" && email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Courriel invalide · Invalid email.", true);
+    // parcel emails are optional, but must be well-formed when given (2026-12-17)
+    if (kind === "parcel" && [email, rEmail].some((x) => x.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.trim()))) return say("Courriel invalide · Invalid email.", true);
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
     if (!disc?.ok) return say(errText(disc?.error), true);
     // A changed price is what the client sees and accepts (by-law: the rate before the trip).
@@ -193,7 +196,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
       if (c !== disc.rate_cents) { disc.rate_cents = c; disc.estimate_cents = c; disc.custom_price = true; }
     }
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
-      kind, email: kind === "passenger" ? email.trim() : "", rName: rName.trim(), rPhone: rPhone.trim(), intent: payIntent,
+      kind, email: email.trim(), rName: rName.trim(), rPhone: rPhone.trim(), rEmail: kind === "parcel" ? rEmail.trim() : "", intent: payIntent,
       dropLot, dropAddr: dropAddr.trim(), payer });
   };
 
@@ -214,7 +217,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     }
     if (p.kind === "parcel" || p.email) {
       const { data: det } = await supabase.rpc("loadq_seat_set_details", { p_ids: ids, p_email: p.email || null, p_kind: p.kind,
-        p_recipient_name: p.kind === "parcel" ? p.rName : null, p_recipient_phone: p.kind === "parcel" ? (p.rPhone || null) : null });
+        p_recipient_name: p.kind === "parcel" ? p.rName : null, p_recipient_phone: p.kind === "parcel" ? (p.rPhone || null) : null,
+        p_recipient_email: p.kind === "parcel" ? (p.rEmail || null) : null });
       if (!det?.ok) say("Place créée, mais les détails du colis / courriel n'ont pas été enregistrés.", true);
       if (p.kind === "parcel") {
         const { data: pc } = await supabase.rpc("loadq_seat_set_parcel", { p_ids: ids, p_dropoff_zone: p.dropLot || null, p_address: p.dropAddr || null, p_payer: p.payer ?? null });
@@ -429,11 +433,15 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom · Name" style={inp(C)} />
                     <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Téléphone · Phone" inputMode="tel" style={inp(C)} />
                   </div>
+                  <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Courriel (facultatif) · Email (optional)"
+                    inputMode="email" type="email" autoCapitalize="none" style={{ ...inp(C), marginTop: 7 }} />
                   <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "9px 0 5px" }}>DESTINATAIRE · RECIPIENT</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
                     <input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Nom · Name" style={inp(C)} />
                     <input value={rPhone} onChange={(e) => setRPhone(e.target.value)} placeholder="Téléphone · Phone" inputMode="tel" style={inp(C)} />
                   </div>
+                  <input value={rEmail} onChange={(e) => setREmail(e.target.value)} placeholder="Courriel (facultatif) · Email (optional)"
+                    inputMode="email" type="email" autoCapitalize="none" style={{ ...inp(C), marginTop: 7 }} />
                   <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "9px 0 5px" }}>DÉPÔT · DROP-OFF</div>
                   <select value={dropLot} onChange={(e) => setDropLot(e.target.value)} style={inp(C)}>
                     <option value="">Lot LoadQ · LoadQ lot…</option>
