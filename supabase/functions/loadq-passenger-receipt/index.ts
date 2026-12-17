@@ -119,6 +119,11 @@ Deno.serve(async (req)=>{
       if (!before?.parcel_eta) await db.from("loadq_seats").update({ parcel_eta: null }).eq("id", b.eta_test);
       return new Response(JSON.stringify({ ok: true, eta, fr: eta ? etaFr(eta) : null, en: eta ? etaEn(eta) : null }), { headers: { "Content-Type": "application/json" } });
     }
+    // 2026-12-17: every parcel gets its estimated delivery at departure (the driver app shows it), paid or not.
+    if (!b.eta_test) {
+      const { data: etaDue } = await db.rpc("loadq_parcels_eta_due");
+      for (const x of (etaDue ?? []) as any[]) await parcelEta(db, x.seat_id, x.departed_at);
+    }
     let due;
     if (b.seat_id) {
       // A named seat is an explicit instruction, so the stamp does not gate it. This is how a
