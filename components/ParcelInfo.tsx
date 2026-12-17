@@ -8,6 +8,7 @@ export type ParcelFields = {
   kind?: string | null; recipient_name?: string | null; recipient_phone?: string | null;
   parcel_dropoff?: string | null; parcel_dropoff_lot_address?: string | null; parcel_address?: string | null;
   parcel_payer?: "sender" | "recipient" | "split" | string | null;
+  parcel_eta?: string | null;   // estimated delivery, computed at departure (2026-12-17)
 };
 
 export default function ParcelInfo({ s, fr }: { s: ParcelFields; fr: boolean }) {
@@ -36,6 +37,8 @@ export default function ParcelInfo({ s, fr }: { s: ParcelFields; fr: boolean }) 
       </Text>)}
     {drop && <Text style={line}>{fr ? "Dépôt : " : "Drop-off: "}
       <Text onPress={openMap} style={{ textDecorationLine: "underline" }}>📍 {drop}</Text></Text>}
+    {s.parcel_eta && <Text style={line}>{fr ? "Livraison estimée : " : "Estimated delivery: "}
+      {new Date(s.parcel_eta).toLocaleString(fr ? "fr-CA" : "en-CA", { timeZone: "America/Toronto", weekday: "short", hour: fr ? "2-digit" : "numeric", minute: "2-digit" })}</Text>}
     {payer && <Text style={line}>{fr ? "Payé par : " : "Paid by: "}{payer}</Text>}
   </>);
 }
