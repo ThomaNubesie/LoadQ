@@ -189,6 +189,11 @@ export default function RootLayout() {
         if (data?.type === "doc_submitted") { router.push("/(app)/admin-docs" as never); return; }
         // A1: approve/reject/expiry notifies the driver → open their Verification screen.
         if (data?.type === "doc_review" || data?.type === "doc_expired") { router.push("/(app)/verification" as never); return; }
+        // 2026-12-17: a personal message opens that conversation (messages now have a support / personal channel)
+        const m = data as { kind?: string; channel?: string; sender_id?: string } | undefined;
+        if (m?.kind === "message" && m.channel === "personal" && m.sender_id) {
+          router.push({ pathname: "/(app)/thread", params: { id: String(m.sender_id) } } as never); return;
+        }
         const pathname = data?.route ?? "/(app)/alerts";
         router.push((data?.alertRef ? { pathname, params: { focus: String(data.alertRef) } } : pathname) as never);
       } catch { /* not signed in / bad route */ }
