@@ -448,7 +448,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     <option value="">Lot LoadQ · LoadQ lot…</option>
                     {lots.map((l) => <option key={l.id} value={l.id}>{l.name}{l.address ? ` — ${l.address}` : ""}</option>)}
                   </select>
-                  <input value={dropAddr} onChange={(e) => setDropAddr(e.target.value)} placeholder="Adresse précise, si le client la demande · Exact address, if asked"
+                  <input value={dropAddr} onChange={(e) => setDropAddr(e.target.value)}
+                    onBlur={() => setDropAddr((a) => a.replace(/(\d{2,})(\p{L}{2,})/gu, "$1 $2").replace(/\s+/g, " ").trim())} placeholder="Adresse précise, si le client la demande · Exact address, if asked"
                     style={{ ...inp(C), marginTop: 7 }} />
                   <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "9px 0 5px" }}>QUI PAIE · WHO PAYS</div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
