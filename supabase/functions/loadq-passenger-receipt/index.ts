@@ -112,6 +112,15 @@ Deno.serve(async (req)=>{
   });
   try {
     const b = await req.json().catch(()=>({}));
+    // Read-only check (2026-12-18): what Twilio sent to a number on a day — to confirm a text went out.
+    if (b.twilio_check && b.day) {
+      const sid = Deno.env.get("KOLIS_TWILIO_SID"), tok = Deno.env.get("KOLIS_TWILIO_TOKEN");
+      const q = new URLSearchParams({ To: "+1" + String(b.twilio_check).replace(/\D/g, "").slice(-10), DateSent: String(b.day), PageSize: "20" });
+      const tw = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json?${q}`, { headers: { Authorization: "Basic " + btoa(`${sid}:${tok}`) } });
+      const j = await tw.json().catch(() => ({}));
+      return new Response(JSON.stringify({ ok: tw.ok, messages: (j.messages ?? []).map((m: any) => ({ at: m.date_sent, status: m.status,
+        media: m.num_media, error: m.error_code, start: String(m.body ?? "").slice(0, 70) })) }), { headers: { "Content-Type": "application/json" } });
+    }
     // Test only (2026-12-17): compute a parcel's estimated delivery without sending anything; nothing is stored.
     if (b.eta_test && b.departed_at) {
       const { data: before } = await db.from("loadq_seats").select("parcel_eta").eq("id", b.eta_test).single();
@@ -315,6 +324,10 @@ support@loadq.ca`;
               error: String(e?.message ?? e)
             };
           }
+          // 2026-12-18: the recipient's copy is logged too (it was sent but never recorded)
+          await db.from("loadq_sms_log").insert({ kind: "receipt_recipient", to_digits: rcpt, reference: r.reference,
+            sid: rec.sms_recipient?.sid ?? null, ok: !!rec.sms_recipient?.ok, mms: withMedia,
+            error: rec.sms_recipient?.ok ? null : rec.sms_recipient?.error ?? null }).then(()=>{}, ()=>{});
         }
         // log every text (2026-11-29)
         await db.from("loadq_sms_log").insert({
