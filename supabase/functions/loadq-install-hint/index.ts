@@ -42,15 +42,23 @@ const linkName = (src: unknown) => {
   const s = typeof src === "string" ? src.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20) : "";
   return s ? `passenger:${s}` : "passenger";
 };
-const bump = (link: string, platform: string | null, visit: boolean, unique: boolean, open: boolean) =>
+// 2026-12-18: visits are also counted by country — Cloudflare's two-letter code for the visitor's network, nothing personal.
+let COUNTRY = "";
+const bump = (link: string, platform: string | null, visit: boolean, unique: boolean, open: boolean) => Promise.all([
   fetch(`${URL_}/rest/v1/rpc/loadq_link_bump`, { method: "POST", headers: svc(),
-    body: JSON.stringify({ p_link: link, p_platform: platform ?? "web", p_visit: visit, p_unique: unique, p_open: open }) }).catch(() => null);
+    body: JSON.stringify({ p_link: link, p_platform: platform ?? "web", p_visit: visit, p_unique: unique, p_open: open }) }).catch(() => null),
+  visit ? fetch(`${URL_}/rest/v1/rpc/loadq_link_bump_country`, { method: "POST", headers: svc(),
+    body: JSON.stringify({ p_link: link, p_platform: platform ?? "web", p_country: COUNTRY, p_visit: visit, p_unique: unique }) }).catch(() => null) : null,
+]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ ok: false }, 405);
+  COUNTRY = (req.headers.get("cf-ipcountry") || req.headers.get("x-country") || req.headers.get("x-vercel-ip-country") || "").slice(0, 2);
   try {
     const b = await req.json().catch(() => ({}));
+    // the page sends the country Netlify gave it (/geo.json); a header wins if the network ever provides one
+    if (!COUNTRY && typeof b.country === "string" && /^[A-Za-z?]{2}$/.test(b.country)) COUNTRY = b.country.toUpperCase();
     // A computer opening the link: count it, nothing else (no store, no app to hand over to).
     const ref = receiptRef(b.r);
     const src = ref ? (b.via === "email" ? "recu_email" : "recu") : inviteCode(b.i) ? "invite" : b.src;

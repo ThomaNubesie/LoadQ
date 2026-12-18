@@ -1,3 +1,51 @@
+# Visitor's country for the download-link counter (2026-12-18). Netlify answers by country; nothing is stored here.
+/geo.json  /geo/ca.json  200  Country=ca
+/geo.json  /geo/us.json  200  Country=us
+/geo.json  /geo/fr.json  200  Country=fr
+/geo.json  /geo/be.json  200  Country=be
+/geo.json  /geo/ch.json  200  Country=ch
+/geo.json  /geo/gb.json  200  Country=gb
+/geo.json  /geo/de.json  200  Country=de
+/geo.json  /geo/it.json  200  Country=it
+/geo.json  /geo/es.json  200  Country=es
+/geo.json  /geo/pt.json  200  Country=pt
+/geo.json  /geo/nl.json  200  Country=nl
+/geo.json  /geo/ma.json  200  Country=ma
+/geo.json  /geo/dz.json  200  Country=dz
+/geo.json  /geo/tn.json  200  Country=tn
+/geo.json  /geo/sn.json  200  Country=sn
+/geo.json  /geo/ci.json  200  Country=ci
+/geo.json  /geo/cm.json  200  Country=cm
+/geo.json  /geo/cd.json  200  Country=cd
+/geo.json  /geo/cg.json  200  Country=cg
+/geo.json  /geo/ga.json  200  Country=ga
+/geo.json  /geo/ht.json  200  Country=ht
+/geo.json  /geo/bj.json  200  Country=bj
+/geo.json  /geo/tg.json  200  Country=tg
+/geo.json  /geo/bf.json  200  Country=bf
+/geo.json  /geo/ml.json  200  Country=ml
+/geo.json  /geo/gn.json  200  Country=gn
+/geo.json  /geo/ne.json  200  Country=ne
+/geo.json  /geo/td.json  200  Country=td
+/geo.json  /geo/cf.json  200  Country=cf
+/geo.json  /geo/rw.json  200  Country=rw
+/geo.json  /geo/bi.json  200  Country=bi
+/geo.json  /geo/ng.json  200  Country=ng
+/geo.json  /geo/gh.json  200  Country=gh
+/geo.json  /geo/ke.json  200  Country=ke
+/geo.json  /geo/za.json  200  Country=za
+/geo.json  /geo/mx.json  200  Country=mx
+/geo.json  /geo/br.json  200  Country=br
+/geo.json  /geo/ae.json  200  Country=ae
+/geo.json  /geo/sa.json  200  Country=sa
+/geo.json  /geo/in.json  200  Country=in
+/geo.json  /geo/cn.json  200  Country=cn
+/geo.json  /geo/ph.json  200  Country=ph
+/geo.json  /geo/lu.json  200  Country=lu
+/geo.json  /geo/mg.json  200  Country=mg
+/geo.json  /geo/mu.json  200  Country=mu
+/geo.json  /geo/xx.json  200
+
 # Short links that carry their own tag.
 #
 # Artwork can print "loadq.ca/tk" — a query string on a flyer is unreadable and untypeable — and
