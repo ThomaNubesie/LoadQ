@@ -125,7 +125,8 @@ function Card({ s }: { s: Seat }) {
   );
 }
 
-// Cash passenger (2026-12-14, wording approved by Thomas): the amount, to pay in cash to the driver; receipt after departure.
+// Cash passenger (2026-12-14, wording approved by Thomas): the amount, to pay in cash to the driver. Since 2026-12-18 this text
+// IS the receipt (« Ce message est votre reçu », approved): no receipt is sent when the seat is marked paid.
 function textCash(s: Seat) {
   const name = first(s.passenger), drv = first(s.driver), n = nos(s).length;
   const car = `${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}`;
@@ -133,11 +134,11 @@ function textCash(s: Seat) {
   const fr = `Bonjour${name ? " " + name : ""}, ici LoadQ. ` +
     (many(s) ? `Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total, `
              : `Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}, `) +
-    `à payer comptant à votre chauffeur${drv ? " " + drv : ""}. Réf. ${s.reference}. Votre reçu vous sera envoyé après le départ.`;
+    `à payer comptant à votre chauffeur${drv ? " " + drv : ""}. Réf. ${s.reference}. Ce message est votre reçu.`;
   const en = `Hi${name ? " " + name : ""}, this is LoadQ. ` +
     (many(s) ? `Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total, `
              : `Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}, `) +
-    `to pay in cash to your driver${drv ? " " + drv : ""}. Ref. ${s.reference}. Your receipt will be sent after departure.`;
+    `to pay in cash to your driver${drv ? " " + drv : ""}. Ref. ${s.reference}. This message is your receipt.`;
   return `${fr}\n\n${en}`;
 }
 
