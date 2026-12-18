@@ -118,7 +118,10 @@ export function ClientsView({ onClose }: { onClose?: () => void }) {
                     {c.receipts ? (c.clicks
                       ? <span style={{ color: GREEN, fontWeight: 800 }}>Lien cliqué ×{c.clicks}</span>
                       : <span style={{ color: FAINT, fontWeight: 700 }}>Reçu envoyé · pas cliqué</span>)
-                      : <span style={{ color: FAINT }}>Pas de reçu</span>}
+                      // why there is no receipt (2026-12-18): no trip yet / not paid yet / paid but none sent
+                      : !c.trips ? <span style={{ color: FAINT }}>Aucun voyage</span>
+                      : !c.paid_seats ? <span style={{ color: FAINT }}>Non payé — reçu après paiement</span>
+                      : <span style={{ color: "#B3261E", fontWeight: 700 }}>Payé · aucun reçu</span>}
                     {c.installed_at && <span style={{ marginLeft: 8, color: "#fff", background: GREEN, borderRadius: 6, padding: "1.5px 7px", fontWeight: 800 }}>App installée ✓</span>}
                   </div>
                   <div style={{ color: c.contactable_until ? INK2 : FAINT }}>Contactable : {c.contactable_until ? `jusqu'au ${dte(c.contactable_until)}` : "aucun voyage payé"}</div>
