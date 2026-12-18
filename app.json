@@ -2,7 +2,7 @@
   "expo": {
     "name": "LoadQ",
     "slug": "loadq",
-    "version": "1.2.26",
+    "version": "1.2.27",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "loadq",
@@ -78,7 +78,44 @@
           "color": "#2ECC8F"
         }
       ],
-      "./plugins/withOptionalScreenFeatures"
+      "./plugins/withOptionalScreenFeatures",
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Passager",
+            "ios": "./assets/images/role-icons/ios-passager.png",
+            "android": {
+              "foregroundImage": "./assets/images/role-icons/android-passager.png",
+              "backgroundColor": "#F7931A"
+            }
+          },
+          {
+            "name": "Passenger",
+            "ios": "./assets/images/role-icons/ios-passenger.png",
+            "android": {
+              "foregroundImage": "./assets/images/role-icons/android-passenger.png",
+              "backgroundColor": "#F7931A"
+            }
+          },
+          {
+            "name": "Chauffeur",
+            "ios": "./assets/images/role-icons/ios-chauffeur.png",
+            "android": {
+              "foregroundImage": "./assets/images/role-icons/android-chauffeur.png",
+              "backgroundColor": "#F7931A"
+            }
+          },
+          {
+            "name": "Driver",
+            "ios": "./assets/images/role-icons/ios-driver.png",
+            "android": {
+              "foregroundImage": "./assets/images/role-icons/android-driver.png",
+              "backgroundColor": "#F7931A"
+            }
+          }
+        ]
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -94,9 +131,7 @@
       }
     },
     "newArchEnabled": false,
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.2.26",
     "updates": {
       "url": "https://u.expo.dev/b060bf16-2660-4856-a05c-0f9e8494c40a",
       "checkAutomatically": "ON_LOAD",

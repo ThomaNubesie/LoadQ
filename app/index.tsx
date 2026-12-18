@@ -6,6 +6,7 @@ import { supabase } from "../services/supabase";
 import { resolveHome } from "../services/authRoute";
 import { Colors } from "../constants/colors";
 import Wordmark from "../components/Wordmark";
+import { syncAppIcon } from "../services/appIcon";
 
 // Startup must be near-instant and never trap users on the LOADQ splash.
 // A returning user is sent to their LAST KNOWN home immediately (no network wait),
@@ -34,6 +35,7 @@ export default function Index() {
             if (!session) { await AsyncStorage.removeItem(LAST_HOME).catch(() => {}); router.replace("/(auth)/language" as never); return; }
             const home = await resolveHome();
             AsyncStorage.setItem(LAST_HOME, home).catch(() => {});
+            syncAppIcon(home);   // CHAUFFEUR / PASSAGER icon (store build 1.2.27+)
             if (home !== cached) router.replace(home as never); // gentle correction if their home changed
           } catch { /* keep them where they are */ }
         })();
@@ -48,6 +50,7 @@ export default function Index() {
       try {
         const home = await timeout(resolveHome(), 6000);
         AsyncStorage.setItem(LAST_HOME, home).catch(() => {});
+        syncAppIcon(home);
         go(home);
       } catch { go("/(app)/zone-select"); }
     })().catch(() => go("/(auth)/language"));
