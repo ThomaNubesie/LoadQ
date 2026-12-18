@@ -327,7 +327,7 @@ const s = StyleSheet.create({
   inner:          { padding:24, paddingBottom:60, paddingTop:72 },
   backBtn:        { position:"absolute", top:24, left:24, zIndex:10 },
   backText:       { color:Colors.t2, fontSize:14 },
-  logo:           { fontSize:24, fontWeight:"900", color:Colors.accent, letterSpacing:3, marginBottom:16 },
+  logo:           { fontSize:24, fontWeight:"900", color:Colors.accent, letterSpacing:3, marginBottom:16, textAlign:"center" },
   stepRow:        { marginBottom:16 },
   stepText:       { color:Colors.t3, fontSize:11, marginBottom:6 },
   stepBar:        { height:3, backgroundColor:Colors.border, borderRadius:2 },

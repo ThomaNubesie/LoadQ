@@ -145,7 +145,7 @@ const s = StyleSheet.create({
   inner:       { padding:24, paddingBottom:48, paddingTop:80 },
   backBtn:     { position:"absolute", top:52, left:24, zIndex:10 },
   backText:    { color:Colors.t2, fontSize:14 },
-  logo:        { fontSize:24, fontWeight:"900", color:Colors.accent, letterSpacing:3, marginBottom:16 },
+  logo:        { fontSize:24, fontWeight:"900", color:Colors.accent, letterSpacing:3, marginBottom:16, textAlign:"center" },
   title:       { fontSize:22, fontWeight:"700", color:Colors.t1, marginBottom:6 },
   sub:         { fontSize:13, color:Colors.t2, marginBottom:28, lineHeight:20 },
   label:       { fontSize:10, fontWeight:"700", color:Colors.t3, letterSpacing:0.8, marginBottom:6 },

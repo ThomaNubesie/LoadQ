@@ -166,7 +166,7 @@ const s = StyleSheet.create({
   inner:        { flex:1, padding:24, justifyContent:"center" },
   backBtn:      { position:"absolute", top:60, left:24 },
   backText:     { color:Colors.t2, fontSize:14 },
-  logo:         { fontSize:24, fontWeight:"900", color:Colors.accent, letterSpacing:3, marginBottom:24 },
+  logo:         { fontSize:24, fontWeight:"900", color:Colors.accent, letterSpacing:3, marginBottom:24, textAlign:"center" },
   title:        { fontSize:24, fontWeight:"700", color:Colors.t1, marginBottom:8 },
   sub:          { fontSize:14, color:Colors.t2, marginBottom:36, lineHeight:22 },
   otpRow:       { flexDirection:"row", gap:10, marginBottom:20 },

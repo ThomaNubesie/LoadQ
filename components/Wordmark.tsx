@@ -29,11 +29,18 @@ export default function Wordmark({ style, on }: { style?: StyleProp<TextStyle>; 
   const rectW = size * 0.52;
   const rad = size * 0.11; // left corners only
 
-  // `style` carries each screen's size/spacing; colour + tracking are applied AFTER it so a
-  // caller cannot reintroduce the theme accent or lose the all-caps tracking.
+  // 2026-12-18 (Thomas: "the symbol after Q does not sit … misaligned on the registration flow"): screens pass their
+  // spacing (marginBottom 16–28, textAlign) in `style`. Applied to the letters only, a bottom margin made the text box
+  // taller, so the orange block — centred on that box — sat below the Q. Spacing now goes on the whole mark; the letters
+  // keep only their type. includeFontPadding off so Android does not add space above the caps either.
+  const { margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical,
+          alignSelf, textAlign, ...typeOnly } = flat as any;
+  const outer = { margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical,
+                  alignSelf: textAlign === "center" ? "center" : alignSelf } as any;
+  // colour + tracking are applied AFTER the caller's type so it cannot reintroduce the theme accent or lose the tracking.
   return (
-    <View style={{ flexDirection: "row", alignItems: "center" }}>
-      <Text style={[{ fontWeight: "800" }, style, { color: brandInk(on), letterSpacing: 0.5 }]}>
+    <View style={[{ flexDirection: "row", alignItems: "center" }, outer]}>
+      <Text style={[{ fontWeight: "800" }, typeOnly, { color: brandInk(on), letterSpacing: 0.5, includeFontPadding: false, textAlignVertical: "center" }]}>
         LOAD<Text style={{ color: BRAND_ORANGE }}>Q</Text>
       </Text>
       <View
