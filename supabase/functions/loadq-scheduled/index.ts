@@ -72,9 +72,14 @@ Deno.serve(async (req) => {
     const wholeSeats = await setting("scheduled_whole_car_seats", 6);
     const seats = rideType === "whole" ? wholeSeats : Math.max(1, Math.min(8, parseInt(String(b.seats ?? 1)) || 1));
 
-    const service_cents = await setting("scheduled_service_cents", 1299);
-    const fare_total_cents = per_seat_cents * seats;
-    const subtotal = service_cents + fare_total_cents + home_distance_cents;
+    // 2026-12-18 (Thomas): every door-to-door price ×factor (loadq_settings.scheduled_price_factor_x100000, 170303 =
+    // ×1.70303) — Cynthia Shyngera's 96,51 $ trip (Tétrault, Montréal → 77 Defence St, Ottawa) becomes 164,36 $.
+    // Each part is scaled after the 5 $ rounding so the parts still add up to the subtotal.
+    const factor = (await setting("scheduled_price_factor_x100000", 100000)) / 100000;
+    const service_cents = Math.round((await setting("scheduled_service_cents", 1299)) * factor);
+    const fare_total_cents = Math.round(per_seat_cents * seats * factor);
+    const home_cents_scaled = Math.round(home_distance_cents * factor);
+    const subtotal = service_cents + fare_total_cents + home_cents_scaled;
 
     // Tax by origin province (region of the closest zone).
     const ON = ["ottawa", "toronto", "kingston"];
@@ -103,8 +108,8 @@ Deno.serve(async (req) => {
       ok: true, request_id: ins.id, pay_ref: ref, interac_to: INTERAC_TO, scheduled_date: schedDate, seats,
       ride_type: rideType, time_block: b.time_block ?? null, pickup_time: b.pickup_time ?? null,
       closest_zone: zone.zone_id, home_distance_km: Math.round(leg.km * 10) / 10,
-      service_cents, fare_per_seat_cents: per_seat_cents, fare_to_city_cents: fare_total_cents,
-      home_distance_cents, subtotal_cents: subtotal, tax_cents, tax_rate: taxRate, total_cents: total,
+      service_cents, fare_per_seat_cents: Math.round(per_seat_cents * factor), fare_to_city_cents: fare_total_cents,
+      home_distance_cents: home_cents_scaled, subtotal_cents: subtotal, tax_cents, tax_rate: taxRate, total_cents: total,
     });
   } catch (e) {
     return json({ error: String((e as Error)?.message ?? e) }, 500);
