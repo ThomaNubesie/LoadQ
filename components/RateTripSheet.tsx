@@ -1,5 +1,5 @@
 // « Notez votre voyage » — option C (Thomas, 2026-12-11). A bottom sheet on the passenger home that opens every time the app
-// opens while a seat trip of the last 14 days is unrated (server: loadq_my_unrated_seat_trips). Stars + quick words + Send
+// opens while a seat trip or a completed door-to-door trip (2026-12-19) of the last 14 days is unrated (server: loadq_my_unrated_seat_trips). Stars + quick words + Send
 // (loadq_submit_review, kind 'seat', +250 pts). « Plus tard » closes it until the app is opened again.
 import { useCallback, useEffect, useState } from "react";
 import { Modal, View, Text, TouchableOpacity, Image, Pressable, StyleSheet, ActivityIndicator, AppState, TextInput, KeyboardAvoidingView, Platform } from "react-native";
@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../services/supabase";
 import { useStrings } from "../hooks/useStrings";
 
-type Trip = { id: string; departed_at: string | null; destination: string | null; origin: string | null;
+type Trip = { id: string; kind?: "seat" | "scheduled"; departed_at: string | null; destination: string | null; origin: string | null;
   driver_first: string | null; driver_name: string | null; driver_photo: string | null };
 const DEST: Record<string, string> = { montreal: "Montréal", ottawa: "Ottawa", quebec: "Québec", gatineau: "Gatineau" };
 const ORANGE = "#FF8A1A", INK = "#15171C", FAINT = "#8A909C";
@@ -47,7 +47,7 @@ export default function RateTripSheet() {
   const send = async () => {
     if (!stars) return setErr(fr ? "Touchez une étoile." : "Tap a star.");
     setBusy(true); setErr(null);
-    const { data, error } = await supabase.rpc("loadq_submit_review", { p_trip_ref: trip.id, p_trip_kind: "seat", p_stars: stars, p_tags: tags, p_text: note.trim() || null });
+    const { data, error } = await supabase.rpc("loadq_submit_review", { p_trip_ref: trip.id, p_trip_kind: trip.kind ?? "seat", p_stars: stars, p_tags: tags, p_text: note.trim() || null });
     setBusy(false);
     if (error || !(data as any)?.ok) return setErr(fr ? "Envoi impossible, réessayez." : "Could not send, try again.");
     setStars(0); setTags([]); setNote("");
