@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     const auth = req.headers.get("Authorization") ?? "";
     if (!auth) return json({ error: "unauthorized" }, 401);
 
-    const { incident_id, to } = await req.json().catch(() => ({}));
+    const { incident_id, to, hide_loadq_driver } = await req.json().catch(() => ({}));
     const recipients: string[] = (Array.isArray(to) ? to : []).map((s) => String(s).trim()).filter(Boolean);
     if (!incident_id || !recipients.length) return json({ error: "missing incident_id or to" }, 400);
 
@@ -81,7 +81,8 @@ Deno.serve(async (req) => {
     const when = `${inc.date} ${inc.time}`;
     // 2026-12-19: a plate that belongs to a LoadQ car names its registered driver
     let loadqDriver: string | null = null;
-    if (inc.plate) { const { data: dn } = await admin.rpc("loadq__driver_by_plate", { p_plate: inc.plate }); loadqDriver = (dn as any) ?? null; }
+    // hide_loadq_driver (2026-12-19, Thomas): leave the LoadQ-driver line out of a copy sent to the City
+    if (inc.plate && !hide_loadq_driver) { const { data: dn } = await admin.rpc("loadq__driver_by_plate", { p_plate: inc.plate }); loadqDriver = (dn as any) ?? null; }
 
     // Arrival / departure at the lot that day for this plate, from LoadQ GPS (2026-11-29).
     // Times only — never the driver's name: these reports also go to other carpool companies.
