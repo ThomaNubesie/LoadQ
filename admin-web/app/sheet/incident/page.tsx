@@ -130,12 +130,34 @@ export default function IncidentPage() {
     setRecent((data ?? []) as Recent[]);
   }, []);
 
+  // 2026-12-19 (Thomas: "an incident sent should be editable"): a recent incident opens back in the form — fields,
+  // photos, videos and screenshots — so it can be corrected or completed and sent again (each send is logged).
+  const [sentCount, setSentCount] = useState(0);
+  const openIncident = async (rid: string) => {
+    setBusy(true);
+    const { data } = await supabase.rpc("loadq_incident_get", { p_id: rid });
+    setBusy(false);
+    if (!data?.id) return say("Impossible d'ouvrir cet incident.", true);
+    setId(data.id);
+    setF({
+      incident_no: data.incident_no ?? "", date: data.date ?? "", time: data.time ?? "", location: data.location ?? DEFAULT_LOCATION,
+      plate: data.plate ?? "", make: data.make ?? "", model: data.model ?? "", color: data.color ?? "",
+      passengers: data.passengers == null ? "" : String(data.passengers), driver_desc: data.driver_desc ?? "",
+      obs_solicitation: !!data.obs_solicitation, obs_cash: !!data.obs_cash, obs_hailed: !!data.obs_hailed, obs_no_licence: !!data.obs_no_licence,
+      description: data.description ?? "", recorded_by_name: data.recorded_by_name ?? "",
+    });
+    setMedia(((data.media ?? []) as Media[]).map((m) => ({ ...m, url: undefined })));
+    setSentCount((data.sends ?? []).length);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    say(`${data.incident_no} ouvert — modifiez, puis Enregistrer ou Envoyer.`);
+  };
+
   // A fresh form: number, date, time, place and writer come from the server so
   // two tablets can never mint the same incident number.
   const blank = useCallback(async () => {
     const { data } = await supabase.rpc("loadq_incident_new", { p_zone: ZONE });
     if (!data?.ok) return say(data?.error === "not_a_list_writer" ? "Vous n'avez pas le droit d'écrire ce registre." : "Impossible d'ouvrir un nouvel incident.", true);
-    setId(null); setMedia([]);
+    setId(null); setMedia([]); setSentCount(0);
     setF({
       incident_no: data.incident_no, date: data.date, time: data.time,
       location: data.default_location ?? DEFAULT_LOCATION,
@@ -256,6 +278,7 @@ export default function IncidentPage() {
     // service key that actually posted the mail.
     await supabase.rpc("loadq_incident_send_log", { p_incident: incId, p_to: to, p_ok: ok, p_detail: detail.slice(0, 300) });
     setBusy(false);
+    if (ok) setSentCount((c) => c + 1);
     say(ok ? `Envoyé à ${to.length} destinataire${to.length > 1 ? "s" : ""}.` : "Envoi échoué — l'incident reste enregistré.", !ok);
     loadRecent();
   };
@@ -320,6 +343,10 @@ export default function IncidentPage() {
           {Field({ k: "location", fr: "Lieu", en: "Location", auto: true, wide: true })}
         </div>
 
+        {sentCount > 0 && (
+          <div style={{ padding: "10px 20px", background: "#EAF1FB", borderTop: `1px solid ${C.line}`, fontSize: 13, color: "#1D4ED8", fontWeight: 700 }}>
+            Incident déjà envoyé ×{sentCount} — vos changements sont enregistrés avec « Enregistrer » ; « Envoyer » expédie la version corrigée.
+          </div>)}
         <SecBar>VÉHICULE / VEHICLE</SecBar>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "18px 24px", padding: "18px 20px" }}>
           {Field({ k: "plate", fr: "N° de plaque", en: "Licence plate", mono: true })}
@@ -464,7 +491,9 @@ export default function IncidentPage() {
           <div style={{ padding: "14px 20px", background: C.strip, borderTop: `1px solid ${C.line}`, fontSize: 13.5 }}>
             <b>Incidents récents</b> <span style={{ color: C.faint }}>— {DEFAULT_LOCATION}</span>
             {recent.map((r) => (
-              <div key={r.id} style={{ display: "flex", gap: 13, alignItems: "center", padding: "9px 0", borderTop: `1px solid #F1ECE3`, fontSize: 13 }}>
+              <div key={r.id} onClick={() => openIncident(r.id)} title="Ouvrir pour modifier"
+                style={{ display: "flex", gap: 13, alignItems: "center", padding: "9px 6px", borderTop: `1px solid #F1ECE3`, fontSize: 13, cursor: "pointer",
+                         background: r.id === id ? "#FFF1E2" : "transparent", borderRadius: 6 }}>
                 <span style={{ fontSize: 9.5, fontWeight: 800, color: "#fff", background: C.ink2, borderRadius: 5, padding: "2px 7px" }}>{r.incident_no}</span>
                 <span>{new Date(r.occurred_at).toLocaleString("fr-CA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · <b>{r.plate ?? "—"}</b> {r.car}</span>
                 <span style={{ color: C.faint }}>{r.photos} photo{r.photos > 1 ? "s" : ""}{r.videos ? ` · ${r.videos} vidéo${r.videos > 1 ? "s" : ""}` : ""}</span>
@@ -472,6 +501,7 @@ export default function IncidentPage() {
                   ? <span style={{ fontSize: 9.5, fontWeight: 800, color: "#fff", background: C.blue, borderRadius: 5, padding: "2px 7px" }}>ENVOYÉ ×{r.sends}</span>
                   : <span style={{ color: C.red, fontWeight: 700 }}>non envoyé</span>}
                 <span style={{ marginLeft: "auto", color: C.faint }}>{r.recorded_by_name}</span>
+                <span style={{ fontWeight: 800, color: "#B85A00" }}>Modifier ›</span>
               </div>
             ))}
           </div>
