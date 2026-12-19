@@ -82,7 +82,9 @@ Deno.serve(async (req) => {
     // 2026-12-19: a plate that belongs to a LoadQ car names its registered driver
     let loadqDriver: string | null = null;
     // hide_loadq_driver (2026-12-19, Thomas): leave the LoadQ-driver line out of a copy sent to the City
-    if (inc.plate && !hide_loadq_driver) { const { data: dn } = await admin.rpc("loadq__driver_by_plate", { p_plate: inc.plate }); loadqDriver = (dn as any) ?? null; }
+    // City of Ottawa recipients (…@ottawa.ca) never get the LoadQ-driver line (Thomas, 2026-12-19)
+    const toCity = recipients.some((e) => /@ottawa\.ca$/i.test(e));
+    if (inc.plate && !hide_loadq_driver && !toCity) { const { data: dn } = await admin.rpc("loadq__driver_by_plate", { p_plate: inc.plate }); loadqDriver = (dn as any) ?? null; }
 
     // Arrival / departure at the lot that day for this plate, from LoadQ GPS (2026-11-29).
     // Times only — never the driver's name: these reports also go to other carpool companies.
