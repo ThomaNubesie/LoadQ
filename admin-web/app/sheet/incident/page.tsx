@@ -32,7 +32,7 @@ const C = {
   green: "#1F8A55", red: "#B4431F", blue: "#2F5BA3", auto: "#F6FBF8",
 };
 
-type Media = { id: string; kind: "photo" | "video"; path: string; label: string | null; taken_at: string; bytes: number | null; url?: string };
+type Media = { id: string; kind: "photo" | "video" | "screenshot"; path: string; label: string | null; taken_at: string; bytes: number | null; url?: string };
 type Recip = { id: string; label: string; email: string; default_on: boolean };
 type Recent = {
   id: string; incident_no: string; occurred_at: string; plate: string | null; car: string | null;
@@ -83,6 +83,9 @@ export default function IncidentPage() {
   const [recent, setRecent] = useState<Recent[]>([]);
 
   const photoIn = useRef<HTMLInputElement>(null);
+  // Screenshots of the driver's Amigo / Poparide account (2026-12-19), picked from the gallery, shown in full in the report
+  const shotIn = useRef<HTMLInputElement>(null);
+  const [shotLabel, setShotLabel] = useState<"Amigo" | "Poparide" | "Autre">("Amigo");
   const videoIn = useRef<HTMLInputElement>(null);
 
   const say = (msg: string, bad = false) => {
@@ -100,7 +103,9 @@ export default function IncidentPage() {
       if (!data?.found) { setPlateHit(null); return; }
       setF((p: any) => ({ ...p, make: p.make || data.make || "", model: p.model || data.model || "",
         color: p.color || COLOR_FR[String(data.color ?? "").toLowerCase()] || data.color || "" }));
-      setPlateHit("Véhicule LoadQ reconnu — marque, modèle et couleur remplis.");
+      // 2026-12-19: the plate names the LoadQ driver whose car it is
+      setPlateHit(data.driver ? `Véhicule LoadQ — chauffeur inscrit : ${data.driver}${data.active === false ? " (ancien véhicule)" : ""}. Marque, modèle et couleur remplis.`
+                              : "Véhicule LoadQ reconnu — marque, modèle et couleur remplis.");
     }, 600);
     return () => clearTimeout(t);
   }, [f.plate]);
@@ -167,11 +172,11 @@ export default function IncidentPage() {
     return data.id as string;
   };
 
-  const capture = async (kind: "photo" | "video", file: File) => {
+  const capture = async (kind: "photo" | "video" | "screenshot", file: File, label: string | null = null) => {
     const incId = id ?? (await save());
     if (!incId) return;
     setBusy(true);
-    const ext = (file.name.split(".").pop() || (kind === "video" ? "mp4" : "jpg")).toLowerCase();
+    const ext = (file.name.split(".").pop() || (kind === "video" ? "mp4" : kind === "screenshot" ? "png" : "jpg")).toLowerCase();
     const path = `${f.incident_no}/${Date.now()}-${kind}.${ext}`;
     const up = await supabase.storage.from("incident-media").upload(path, file, {
       contentType: file.type || (kind === "video" ? "video/mp4" : "image/jpeg"), upsert: false,
@@ -184,12 +189,12 @@ export default function IncidentPage() {
         : `Téléversement impossible : ${up.error.message}`, true);
     }
     const { data } = await supabase.rpc("loadq_incident_media_add", {
-      p_incident: incId, p_kind: kind, p_path: path, p_label: null,
+      p_incident: incId, p_kind: kind, p_path: path, p_label: label,
       p_bytes: file.size, p_mime: file.type || null, p_taken_at: new Date().toISOString(),
     });
     setBusy(false);
     if (!data?.ok) return say("Fichier téléversé mais non enregistré.", true);
-    setMedia((m) => [...m, { id: data.id, kind, path, label: null, taken_at: new Date().toISOString(), bytes: file.size, url: URL.createObjectURL(file) }]);
+    setMedia((m) => [...m, { id: data.id, kind, path, label, taken_at: new Date().toISOString(), bytes: file.size, url: URL.createObjectURL(file) }]);
     if (kind === "photo") readVehicle(path);
   };
 
@@ -352,6 +357,24 @@ export default function IncidentPage() {
         <textarea value={f.description} onChange={(e) => set("description", e.target.value)} rows={4}
           style={{ margin: "8px 20px 0", width: "calc(100% - 40px)", border: `1px solid ${C.line}`, borderRadius: 10, padding: "12px 14px", fontSize: 14.5, lineHeight: 1.6, background: "#FDFCFA", outline: "none", resize: "vertical", fontFamily: "inherit" }} />
 
+        <div style={{ padding: "16px 20px 0", fontSize: 11, fontWeight: 800 }}>Captures du compte Amigo / Poparide
+          <span style={{ display: "block", fontWeight: 500, fontSize: 10, color: C.faint }}>Screenshots of the driver's Amigo / Poparide account — shown in full in the report</span></div>
+        <input ref={shotIn} type="file" accept="image/*" multiple style={{ display: "none" }}
+          onChange={async (e) => { const xs = Array.from(e.target.files ?? []); e.currentTarget.value = ""; for (const x of xs) await capture("screenshot", x, shotLabel); }} />
+        <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 20px 0", flexWrap: "wrap" }}>
+          <Chips options={["Amigo", "Poparide", "Autre"]} value={shotLabel} onPick={(o) => setShotLabel(o as any)} />
+          <Btn onClick={() => shotIn.current?.click()} bg="#0B0C0F" disabled={busy || !online}>+ Ajouter des captures ({shotLabel})</Btn>
+        </div>
+        {media.some((m) => m.kind === "screenshot") && (
+          <div style={{ display: "flex", gap: 12, padding: "12px 20px 0", flexWrap: "wrap" }}>
+            {media.filter((m) => m.kind === "screenshot").map((m) => (
+              <div key={m.id} onClick={() => setViewing(m)} title="Toucher pour agrandir"
+                style={{ width: 150, borderRadius: 10, border: `1px solid ${C.line}`, background: "#F3EFE8", overflow: "hidden", cursor: "pointer" }}>
+                {m.url && <img src={m.url} alt="" style={{ display: "block", width: "100%", height: 200, objectFit: "contain", background: "#fff" }} />}
+                <div style={{ fontSize: 11.5, fontWeight: 800, padding: "5px 8px" }}>{m.label ?? "Capture"}</div>
+              </div>))}
+          </div>)}
+
         <SecBar top>PREUVE PHOTO / VIDÉO — PHOTO / VIDEO EVIDENCE</SecBar>
         <input ref={photoIn} type="file" accept="image/*" capture="environment" style={{ display: "none" }}
           onChange={(e) => { const x = e.target.files?.[0]; if (x) capture("photo", x); e.currentTarget.value = ""; }} />
@@ -362,7 +385,7 @@ export default function IncidentPage() {
             t="Prendre une photo" s="Caméra arrière · horodatée" disabled={!online} />
           <Shot onClick={() => videoIn.current?.click()} bg={C.red} icon={<Video size={28} />}
             t="Enregistrer une vidéo" s="Max 50 Mo · filmez court" disabled={!online} />
-          {media.map((m) => (
+          {media.filter((m) => m.kind !== "screenshot").map((m) => (
             <div key={m.id} onClick={() => setViewing(m)} title="Toucher pour agrandir"
               style={{ width: 146, height: 110, borderRadius: 10, border: `1px solid ${C.line}`, background: m.kind === "video" ? "#332f2a" : "#E7E1D6", position: "relative", overflow: "hidden", cursor: "pointer", WebkitTapHighlightColor: "transparent" }}>
               {m.url && m.kind === "photo" && <img src={m.url} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
@@ -384,12 +407,12 @@ export default function IncidentPage() {
             display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 16 }}>
             <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: "100%", maxHeight: "82vh", display: "flex" }}>
               {!viewing.url ? <div style={{ color: "#fff" }}>Chargement…</div>
-                : viewing.kind === "photo"
+                : viewing.kind !== "video"
                   ? <img src={viewing.url} alt="" style={{ maxWidth: "100%", maxHeight: "82vh", objectFit: "contain", borderRadius: 8 }} />
                   : <video src={viewing.url} controls autoPlay playsInline style={{ maxWidth: "100%", maxHeight: "82vh", borderRadius: 8, background: "#000" }} />}
             </div>
             <div style={{ color: "#ddd", fontSize: 13.5, marginTop: 12 }}>
-              {viewing.kind === "video" ? "Vidéo" : "Photo"} · {new Date(viewing.taken_at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              {viewing.kind === "video" ? "Vidéo" : viewing.kind === "screenshot" ? `Capture ${viewing.label ?? ""}` : "Photo"} · {new Date(viewing.taken_at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
               {viewing.bytes ? ` · ${(viewing.bytes / 1048576).toFixed(1)} Mo` : ""}
             </div>
             <div onClick={() => setViewing(null)} style={{ marginTop: 14, background: "#fff", color: "#111", borderRadius: 10, padding: "11px 26px", fontWeight: 800, cursor: "pointer" }}>Fermer</div>

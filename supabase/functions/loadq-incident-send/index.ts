@@ -49,13 +49,20 @@ Deno.serve(async (req) => {
     // Signed links for everything, attachments only for photos within budget.
     const media: any[] = inc.media ?? [];
     const links: string[] = [];
+    // 2026-12-19: screenshots of the driver's Amigo / Poparide account are shown in full under the description
+    // (a one-year link, so the report still shows them later) and attached as files too.
+    const shots: string[] = [];
     const attachments: { filename: string; content: string }[] = [];
     let used = 0;
     for (const m of media) {
       const { data: signed } = await admin.storage.from("incident-media").createSignedUrl(m.path, 60 * 60 * 24 * 7);
       const name = String(m.path).split("/").pop() ?? "fichier";
-      if (signed?.signedUrl) links.push(`<li>${esc(m.kind === "video" ? "Vidéo" : "Photo")} — ${esc(name)} · <a href="${signed.signedUrl}">ouvrir / open</a> <span style="color:#888">(7 jours)</span></li>`);
-      if (m.kind === "photo" && used + (m.bytes ?? 0) < ATTACH_BUDGET) {
+      if (m.kind === "screenshot") {
+        const { data: longUrl } = await admin.storage.from("incident-media").createSignedUrl(m.path, 60 * 60 * 24 * 365);
+        if (longUrl?.signedUrl) shots.push(`<div style="margin:14px 0"><div style="font-size:12px;font-weight:700;color:#6B6863;margin-bottom:6px">Capture ${esc(m.label ?? "")} / Screenshot</div><img src="${longUrl.signedUrl}" alt="Capture ${esc(m.label ?? "")}" style="display:block;width:100%;max-width:620px;height:auto;border:1px solid #ddd;border-radius:6px"></div>`);
+      }
+      if (signed?.signedUrl) links.push(`<li>${esc(m.kind === "video" ? "Vidéo" : m.kind === "screenshot" ? `Capture ${m.label ?? ""}` : "Photo")} — ${esc(name)} · <a href="${signed.signedUrl}">ouvrir / open</a> <span style="color:#888">(7 jours)</span></li>`);
+      if ((m.kind === "photo" || m.kind === "screenshot") && used + (m.bytes ?? 0) < ATTACH_BUDGET) {
         const { data: blob } = await admin.storage.from("incident-media").download(m.path);
         if (blob) {
           const buf = new Uint8Array(await blob.arrayBuffer());
@@ -67,6 +74,9 @@ Deno.serve(async (req) => {
     }
 
     const when = `${inc.date} ${inc.time}`;
+    // 2026-12-19: a plate that belongs to a LoadQ car names its registered driver
+    let loadqDriver: string | null = null;
+    if (inc.plate) { const { data: dn } = await admin.rpc("loadq__driver_by_plate", { p_plate: inc.plate }); loadqDriver = (dn as any) ?? null; }
 
     // Arrival / departure at the lot that day for this plate, from LoadQ GPS (2026-11-29).
     // Times only — never the driver's name: these reports also go to other carpool companies.
@@ -103,6 +113,7 @@ Deno.serve(async (req) => {
   <table style="width:100%;border-collapse:collapse;font-size:14px">
     <tr><td style="padding:6px 0;width:210px;color:#6B6863">N° de plaque / Licence plate</td><td><b>${esc(inc.plate ?? "—")}</b></td></tr>
     <tr><td style="padding:6px 0;color:#6B6863">Marque, modèle, couleur</td><td>${esc([inc.make, inc.model, inc.color].filter(Boolean).join(" · ") || "—")}</td></tr>
+    ${loadqDriver ? `<tr><td style="padding:6px 0;color:#6B6863">Chauffeur LoadQ (selon la plaque) / LoadQ driver (by plate)</td><td><b>${esc(loadqDriver)}</b></td></tr>` : ""}
     <tr><td style="padding:6px 0;color:#6B6863">Nb de passagers / Passengers</td><td>${esc(inc.passengers ?? "—")}</td></tr>
     <tr><td style="padding:6px 0;color:#6B6863">Description du chauffeur / Driver</td><td>${esc(inc.driver_desc ?? "—")}</td></tr>
     ${presence}
@@ -116,6 +127,7 @@ Deno.serve(async (req) => {
   </div>
   <h3 style="font-size:13px;background:#FF6B00;color:#0F0A00;padding:5px 10px;margin:18px 0 6px">DESCRIPTION</h3>
   <p style="font-size:14px;line-height:1.65;white-space:pre-wrap">${esc(inc.description ?? "—")}</p>
+  ${shots.length ? `<div style="font-size:13px;font-weight:800;margin-top:10px">Captures du compte Amigo / Poparide · Amigo / Poparide account screenshots</div>${shots.join("")}` : ""}
   ${links.length ? `<h3 style="font-size:13px;background:#FF6B00;color:#0F0A00;padding:5px 10px;margin:18px 0 6px">PREUVE / EVIDENCE</h3><ul style="font-size:14px;line-height:1.7">${links.join("")}</ul>` : ""}
   <p style="font-size:14px;margin-top:18px">Consigné par / Recorded by : <b>${esc(inc.recorded_by_name ?? "—")}</b></p>
   <hr style="border:0;border-top:1px solid #EAE4DA;margin:18px 0">
