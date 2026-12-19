@@ -206,7 +206,10 @@ export default function IncidentPage() {
   const send = async () => {
     const to = [...ticked];
     if (!to.length) return say("Cochez au moins un destinataire.", true);
-    const incId = id ?? (await save("filed"));
+    // 2026-12-19 (Thomas: plate, model, number of clients missing from the sent report): always save what is on the
+    // screen before sending. It used to send the last saved copy — made when the first photo went in — so anything
+    // typed after the photo (plate, passengers…) never reached the email.
+    const incId = await save("filed");
     if (!incId) return;
     setBusy(true);
     const { data: { session } } = await supabase.auth.getSession();
