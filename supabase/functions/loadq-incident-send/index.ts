@@ -37,11 +37,16 @@ Deno.serve(async (req) => {
     const recipients: string[] = (Array.isArray(to) ? to : []).map((s) => String(s).trim()).filter(Boolean);
     if (!incident_id || !recipients.length) return json({ error: "missing incident_id or to" }, 400);
 
-    // The writer's own client: the RPC decides whether they may see this at all.
+    // The writer's own client: the RPC decides whether they may see this at all. The service key (an admin send made
+    // on Thomas's instruction, 2026-12-19) reads it through the service-only twin.
+    let role: string | null = null;
+    try { role = JSON.parse(atob(auth.replace(/^Bearer\s+/i, "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role ?? null; } catch { role = null; }
     const asUser = createClient(SB_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: auth } }, auth: { persistSession: false },
     });
-    const { data: inc } = await asUser.rpc("loadq_incident_get", { p_id: incident_id });
+    const { data: inc } = role === "service_role"
+      ? await createClient(SB_URL, SERVICE, { auth: { persistSession: false } }).rpc("loadq__incident_get_service", { p_id: incident_id })
+      : await asUser.rpc("loadq_incident_get", { p_id: incident_id });
     if (!inc || !inc.id) return json({ error: "not_found_or_forbidden" }, 403);
 
     const admin = createClient(SB_URL, SERVICE, { auth: { persistSession: false } });
