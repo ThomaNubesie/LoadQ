@@ -190,6 +190,30 @@ export default function IncidentPage() {
     setBusy(false);
     if (!data?.ok) return say("Fichier téléversé mais non enregistré.", true);
     setMedia((m) => [...m, { id: data.id, kind, path, label: null, taken_at: new Date().toISOString(), bytes: file.size, url: URL.createObjectURL(file) }]);
+    if (kind === "photo") readVehicle(path);
+  };
+
+  // 2026-12-19 (Thomas: "could the picture fill out the vehicle info?"): the photo is read (plate, make, model, colour,
+  // people getting in) and only the boxes still EMPTY are filled — never what the writer typed. Silent if it fails.
+  const fRef = useRef<any>(f); fRef.current = f;
+  const readVehicle = async (path: string) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      say("Lecture de la photo…");
+      const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/loadq-incident-read`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+        body: JSON.stringify({ path }),
+      });
+      const v = await res.json().catch(() => null);
+      if (!v?.ok) { setToast(null); return; }
+      const cur = fRef.current, fills: Record<string, string> = {}, got: string[] = [];
+      const fill = (k: string, val: any, label: string) => { if (val != null && val !== "" && !String(cur[k] ?? "").trim()) { fills[k] = String(val); got.push(label); } };
+      fill("plate", v.plate, "plaque"); fill("make", v.make, "marque"); fill("model", v.model, "modèle");
+      fill("color", v.color ? (COLOR_FR[String(v.color).toLowerCase()] ?? v.color) : null, "couleur");
+      fill("passengers", v.passengers, "passagers");
+      if (got.length) setF((p: any) => { const n = { ...p }; for (const [k, val] of Object.entries(fills)) if (!String(p[k] ?? "").trim()) n[k] = val; return n; });
+      say(got.length ? `Lu sur la photo : ${got.join(", ")} — vérifiez avant d'envoyer.` : "Rien de lisible sur la photo — remplissez à la main.");
+    } catch { /* the form works as before */ }
   };
 
   const addRecipient = async () => {
