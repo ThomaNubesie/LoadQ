@@ -9,6 +9,8 @@ export default function PassengerLayout() {
       <BrandHeader />
       <View style={{ flex: 1 }}>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.bg } }}>
+      <Stack.Screen name="home" />
+      <Stack.Screen name="ride" />
       <Stack.Screen name="board" />
       <Stack.Screen name="my-trip" />
       <Stack.Screen name="alerts" />

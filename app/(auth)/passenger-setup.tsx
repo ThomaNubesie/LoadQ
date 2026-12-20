@@ -58,7 +58,7 @@ export default function PassengerSetupScreen() {
       setError(`Couldn't save profile: ${err}`);
       return;
     }
-    router.replace("/(passenger)/board" as any);
+    router.replace("/(passenger)/home" as any);
   };
 
   const SEX_OPTIONS: { key: Sex; label: string }[] = [

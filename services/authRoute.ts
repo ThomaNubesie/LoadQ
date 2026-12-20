@@ -10,6 +10,7 @@ export type HomeRoute =
   | "/(auth)/engagement"
   | "/(auth)/subscribe"
   | "/(app)/zone-select"
+  | "/(passenger)/home"
   | "/(passenger)/board";
 
 // Single source of truth for "where does this signed-in user belong?".
@@ -41,7 +42,7 @@ export async function resolveHome(): Promise<HomeRoute> {
 
   if (passenger) {
     if (!passenger.full_name) return "/(auth)/passenger-setup";
-    return "/(passenger)/board";
+    return "/(passenger)/home";
   }
 
   // Authenticated but no profile row yet (sign-up never finished) →

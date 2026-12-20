@@ -206,7 +206,7 @@ export default function MyTripScreen() {
               </>
             )}
             {!r.paid && (
-              <TouchableOpacity onPress={() => router.push({ pathname: "/(passenger)/pickup-scheduled" as any, params: { edit_of: r.request_id, home: r.origin, dropoff: r.dropoff, dest: r.dest_region, date: r.scheduled_date, block: r.time_block ?? "", ptime: r.pickup_time ?? "", ride: r.ride_type ?? "share", seats: String(r.seats) } })} activeOpacity={0.8} style={{ backgroundColor: Colors.accentP, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+              <TouchableOpacity onPress={() => router.push({ pathname: "/(passenger)/ride" as any, params: { edit_of: r.request_id, home: r.origin, dropoff: r.dropoff, dest: r.dest_region, date: r.scheduled_date, block: r.time_block ?? "", ptime: r.pickup_time ?? "", ride: r.ride_type ?? "share", seats: String(r.seats) } })} activeOpacity={0.8} style={{ backgroundColor: Colors.accentP, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
                 <Text style={{ color: Colors.accentPText, fontWeight: "800", fontSize: 12 }}>{lang === "fr" ? "Modifier / payer" : "Edit / pay"}</Text>
               </TouchableOpacity>
             )}
@@ -248,7 +248,7 @@ export default function MyTripScreen() {
           {scheduledCards}
           {!pickup && scheduled.length === 0 && unrated.length === 0 && (
             <View style={s.center}><Text style={s.empty}>{t("noActiveTrip")}</Text><Text style={s.sub}>{t("noActiveTripSub")}</Text>
-              <TouchableOpacity style={s.goBoard} onPress={() => router.replace("/(passenger)/board" as any)}><Text style={s.goBoardTxt}>{t("navBoard")}</Text></TouchableOpacity>
+              <TouchableOpacity style={s.goBoard} onPress={() => router.replace("/(passenger)/home" as any)}><Text style={s.goBoardTxt}>{t("navBoard")}</Text></TouchableOpacity>
             </View>
           )}
         </ScrollView>

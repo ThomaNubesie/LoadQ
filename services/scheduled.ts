@@ -102,7 +102,31 @@ export interface ScheduledRider {
   driver_id: string | null;
 }
 
+export type ScheduledPreview = {
+  ok: true; preview: true; closest_zone: string; home_distance_km: number; tax_rate: number; fare_per_seat_cents: number;
+  share: { seats: number; total_cents: number; subtotal_cents: number; tax_cents: number };
+  whole: { seats: number; total_cents: number; subtotal_cents: number; tax_cents: number };
+};
+export type MyPlaces = { last_pickup: string | null; recent: { address: string; region: string | null }[] };
+
 export const ScheduledAPI = {
+  // Rider: both prices (shared for `seats`, whole car) for the "choose a ride" list. Nothing is saved.
+  async preview(originAddress: string, dropoffAddress: string, destinationRegion: string, scheduledDate: string, seats: number = 1): Promise<ScheduledPreview | { error: string }> {
+    const { data, error } = await supabase.functions.invoke("loadq-scheduled", {
+      body: { action: "quote", preview: true, origin_address: originAddress, dropoff_address: dropoffAddress, destination_region: destinationRegion, scheduled_date: scheduledDate, seats },
+    });
+    if (error) return { error: error.message };
+    if (data?.error) return { error: data.detail || data.error };
+    return data as ScheduledPreview;
+  },
+
+  // Rider: recent door-to-door places + last pickup (pre-fills "From").
+  async places(): Promise<MyPlaces> {
+    const { data } = await supabase.rpc("loadq_my_places");
+    const d = (data ?? {}) as Partial<MyPlaces>;
+    return { last_pickup: d.last_pickup ?? null, recent: Array.isArray(d.recent) ? d.recent : [] };
+  },
+
   // Rider: price + create a scheduled door-to-door request (pay Interac at booking).
   async quote(originAddress: string, dropoffAddress: string, destinationRegion: string, scheduledDate: string, seats: number = 1, timeBlock?: string | null, opts?: { rideType?: "share" | "whole"; pickupTime?: string | null; name?: string | null; phone?: string | null }): Promise<ScheduledQuote | { error: string }> {
     const { data: { user } } = await supabase.auth.getUser();

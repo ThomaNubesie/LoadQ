@@ -550,6 +550,7 @@ export const STRINGS = {
 
     // --- Passenger board (v1.2) ---
     navBoard:              "Board",
+    navHome:               "Home",
     navMyTrip:             "My trip",
     navAlerts:             "Alerts",
     navProfile:            "Profile",
@@ -1624,6 +1625,7 @@ export const STRINGS = {
 
     // --- Passenger board (v1.2) ---
     navBoard:              "File",
+    navHome:               "Accueil",
     navMyTrip:             "Mon trajet",
     navAlerts:             "Alertes",
     navProfile:            "Profil",

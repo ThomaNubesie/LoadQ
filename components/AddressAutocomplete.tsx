@@ -9,7 +9,7 @@ import { useStrings } from "../hooks/useStrings";
 import { addressAutocomplete, addressDetails, type AddressDetails } from "../services/pickup";
 
 export default function AddressAutocomplete({
-  value, onChangeText, onPick, onResolved, placeholder, accent = Colors.accent, leftIcon = true, rightSlot,
+  value, onChangeText, onPick, onResolved, placeholder, accent = Colors.accent, leftIcon = true, rightSlot, inline = false,
 }: {
   value: string;
   onChangeText: (t: string) => void;
@@ -19,6 +19,9 @@ export default function AddressAutocomplete({
   accent?: string;
   leftIcon?: boolean;
   rightSlot?: React.ReactNode;
+  // inline: suggestions push the page down instead of floating over it. Android does not deliver taps to a child
+  // drawn outside its parent's box, so screens that stack fields (ride.tsx) use this.
+  inline?: boolean;
 }) {
   const { lang } = useStrings();
   const [preds, setPreds] = useState<{ description: string; place_id: string }[]>([]);
@@ -83,7 +86,7 @@ export default function AddressAutocomplete({
         {rightSlot}
       </View>
       {open && preds.length > 0 && (
-        <View style={s.drop}>
+        <View style={[s.drop, inline && s.dropInline]}>
           {preds.map((p) => (
             <TouchableOpacity key={p.place_id || p.description} style={s.row} onPress={() => pick(p.description, p.place_id)} activeOpacity={0.7}>
               <MapPin size={14} color={Colors.t3} />
@@ -101,6 +104,7 @@ const s = StyleSheet.create({
   fieldOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   input: { flex: 1, color: Colors.t1, fontSize: 15, paddingVertical: 13 },
   drop: { position: "absolute", top: "100%", left: 0, right: 0, backgroundColor: Colors.card, borderWidth: 1, borderTopWidth: 0, borderColor: Colors.border, borderBottomLeftRadius: 12, borderBottomRightRadius: 12, overflow: "hidden", zIndex: 9999, elevation: 24, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } },
+  dropInline: { position: "relative", top: 0, elevation: 0, shadowOpacity: 0 },
   row: { flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 13, paddingVertical: 12, borderTopWidth: 1, borderTopColor: Colors.border },
   rowTxt: { flex: 1, color: Colors.t1, fontSize: 13.5 },
 });
