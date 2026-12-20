@@ -168,6 +168,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [rollOpen, setRollOpen] = useState(false);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [absent, setAbsent] = useState<Absent[]>([]);
+  // Today's partis / supprimés for this line (absents keep their own list with « Réinsérer ») — 2026-12-20
+  const [removed, setRemoved] = useState<{ kind: "parti" | "absent" | "supprime"; driver_id: string; driver_name: string; from_pos: number | null; actor_name: string | null; at: string; note: string | null }[]>([]);
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(true);
   const [toast, setToast] = useState<{ msg: string; undo?: () => void; bad?: boolean } | null>(null);
@@ -260,6 +262,9 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     setRoll(rc?.ok && rc.applies ? rc : null);
     if (Array.isArray(rq)) setReqs(rq as Req[]);
     if (Array.isArray(ab)) setAbsent(ab as Absent[]);
+    supabase.rpc("loadq_list_removed_today", { p_zone: line.zone_id, p_dest: line.destination }).then(({ data: rm }) => {
+      if (seq === loadSeq.current && Array.isArray(rm)) setRemoved(rm as any);
+    });
     if (st?.ok) setSeats(new Map((st.cars as CarSeats[]).map((c) => [c.entry_id, c])));
     return true;
   }, [line]);
@@ -612,25 +617,6 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           </div>
         )}
 
-        {absent.length > 0 && (
-          <div style={{ background: "#F7F9FC", borderBottom: `1px solid ${C.ruleSoft}` }}>
-            {absent.map((a) => (
-              <div key={a.driver_id} style={{ padding: "10px 18px", display: "flex", alignItems: "center", gap: 11, fontSize: 13.5, borderTop: `1px solid ${C.ruleSoft}` }}>
-                <UserX size={16} style={{ color: C.ink2 }} />
-                <span>
-                  <b style={{ color: C.ink }}>{a.name}</b> marqué absent
-                  {a.was_position != null ? <> du <b>#{a.was_position}</b></> : null}
-                  {" "}il y a {a.minutes_ago} min{a.marked_by ? ` par ${a.marked_by}` : ""}
-                  {a.note ? <span style={{ color: C.faint }}> · {a.note}</span> : null}
-                </span>
-                <span onClick={() => reinsert(a)} style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 7, background: C.ink, color: "#fff", borderRadius: 9, padding: "8px 13px", fontWeight: 800, cursor: "pointer" }}>
-                  <UserCheck size={15} /> Réinsérer
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
         <Waiting reqs={reqs} />
 
         <div>
@@ -710,6 +696,47 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           })}
           {rows.length === 0 && <div style={{ padding: 26, textAlign: "center", color: C.faint, fontSize: 14 }}>Personne sur cette ligne.</div>}
         </div>
+
+        {/* Below the live list (2026-12-20): Partis · Absents · Supprimés today. They are no longer in the list above. */}
+        {(() => {
+          const hhmm = (x: string) => new Date(x).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
+          const head = (label: string, n: number) => (
+            <div style={{ padding: "10px 18px 6px", fontSize: 12, fontWeight: 800, letterSpacing: .6, color: C.ink2, borderTop: `1px solid ${C.line}`, background: C.strip }}>{label} · {n}</div>);
+          const row = (r: typeof removed[number], verb: string) => (
+            <div key={r.kind + r.driver_id} style={{ padding: "8px 18px", display: "flex", gap: 10, fontSize: 13.5, borderTop: `1px solid ${C.ruleSoft}` }}>
+              <b style={{ color: C.ink }}>{r.driver_name}</b>
+              <span style={{ color: C.ink2 }}>{verb}{r.from_pos != null ? ` du #${r.from_pos}` : ""} à {hhmm(r.at)}{r.actor_name ? ` par ${r.actor_name}` : ""}{r.note ? ` · ${r.note}` : ""}</span>
+            </div>);
+          const partis = removed.filter((r) => r.kind === "parti"), sup = removed.filter((r) => r.kind === "supprime");
+          return (
+            <div>
+              {head("PARTIS AUJOURD'HUI", partis.length)}
+              {partis.length ? partis.map((r) => row(r, "parti")) : <div style={{ padding: "8px 18px", fontSize: 13, color: C.faint }}>Personne.</div>}
+              {head("ABSENTS", absent.length)}
+              {absent.length === 0 && <div style={{ padding: "8px 18px", fontSize: 13, color: C.faint }}>Personne.</div>}
+              {absent.length > 0 && (
+          <div style={{ background: "#F7F9FC", borderBottom: `1px solid ${C.ruleSoft}` }}>
+            {absent.map((a) => (
+              <div key={a.driver_id} style={{ padding: "10px 18px", display: "flex", alignItems: "center", gap: 11, fontSize: 13.5, borderTop: `1px solid ${C.ruleSoft}` }}>
+                <UserX size={16} style={{ color: C.ink2 }} />
+                <span>
+                  <b style={{ color: C.ink }}>{a.name}</b> marqué absent
+                  {a.was_position != null ? <> du <b>#{a.was_position}</b></> : null}
+                  {" "}il y a {a.minutes_ago} min{a.marked_by ? ` par ${a.marked_by}` : ""}
+                  {a.note ? <span style={{ color: C.faint }}> · {a.note}</span> : null}
+                </span>
+                <span onClick={() => reinsert(a)} style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 7, background: C.ink, color: "#fff", borderRadius: 9, padding: "8px 13px", fontWeight: 800, cursor: "pointer" }}>
+                  <UserCheck size={15} /> Réinsérer
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+              {head("SUPPRIMÉS AUJOURD'HUI", sup.length)}
+              {sup.length ? sup.map((r) => row(r, "supprimé")) : <div style={{ padding: "8px 18px", fontSize: 13, color: C.faint }}>Personne.</div>}
+            </div>
+          );
+        })()}
 
         {line && (
           <Departures zone={line.zone_id} dest={line.destination} C={C}
