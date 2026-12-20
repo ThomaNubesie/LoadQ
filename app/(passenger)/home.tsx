@@ -85,7 +85,7 @@ export default function PassengerHome() {
 
           <View style={s.tiles}>
             <Tile art={<HouseArt size={40} />} label={fr ? "Porte-à-porte" : "Door-to-door"} onPress={() => goRide()} />
-            <Tile art={<LotArt size={40} />} label={fr ? "Place au stationnement" : "Seat at a lot"} onPress={() => router.push("/(passenger)/lot" as any)} />
+            <Tile art={<LotArt size={40} />} label={fr ? "Place au stationnement" : "Seat at a lot"} tag={fr ? "Économique" : "Economical"} onPress={() => router.push("/(passenger)/lot" as any)} />
             <Tile art={<ParcelArt size={40} />} label={fr ? "Colis" : "Parcel"} onPress={parcel} />
             <Tile art={<CalendarArt size={40} />} label={fr ? "Réserver" : "Reserve"} onPress={() => goRide({ later: "1" })} />
           </View>
@@ -98,11 +98,13 @@ export default function PassengerHome() {
   );
 }
 
-function Tile({ art, label, onPress }: { art: React.ReactNode; label: string; onPress: () => void }) {
+function Tile({ art, label, tag, onPress }: { art: React.ReactNode; label: string; tag?: string; onPress: () => void }) {
   return (
     <TouchableOpacity style={s.tile} onPress={onPress} activeOpacity={0.85}>
       {art}
       <Text style={s.tileT} numberOfLines={2}>{label}</Text>
+      {/* "Économique" under the lot seat (Thomas, 2026-12-20), hunter green */}
+      {!!tag && <Text style={[s.tileTag, { color: Colors.bg === "#15171C" ? "#7FB77E" : "#355E3B" }]} numberOfLines={1}>{tag}</Text>}
     </TouchableOpacity>
   );
 }
@@ -125,5 +127,6 @@ const s = StyleSheet.create({
   placeS: { color: Colors.t3, fontSize: 11.5, marginTop: 1 },
   tiles: { flexDirection: "row", gap: 8, marginTop: 16 },
   tile: { flex: 1, alignItems: "center", backgroundColor: Colors.surface, borderRadius: 14, paddingTop: 10, paddingBottom: 9, paddingHorizontal: 3, minHeight: 92 },
+  tileTag: { color: "#355E3B", fontSize: 10, fontWeight: "900", marginTop: 2 },
   tileT: { color: Colors.t1, fontSize: 11, fontWeight: "800", textAlign: "center", marginTop: 5, lineHeight: 14 },
 });
