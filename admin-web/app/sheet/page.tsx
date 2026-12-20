@@ -40,7 +40,7 @@ import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
 import {
   Search, X, ArrowLeftRight, ArrowUpDown, Undo2, LogOut, RefreshCw, KeyRound,
   UserPlus, ShieldAlert, WifiOff, Camera, Check, Sun, SunMoon, Moon,
-  UserRound, Phone, UserX, UserCheck, CreditCard, Siren, BarChart3, Timer, Trash2,
+  UserRound, Phone, UserX, UserCheck, CreditCard, Siren, BarChart3, Timer, Trash2, Play, Clock,
 } from "lucide-react";
 
 // Three themes, chosen on the tablet and remembered there. A parking lot at
@@ -105,6 +105,7 @@ type Row = {
   verified: boolean; self_joined: boolean; added_by_name: string | null;
   return_zone: string | null;
   urgence?: boolean; capacity?: number;
+  urgence_hold?: boolean; urgence_start_at?: string | null; loading_pinned?: boolean;   // 2026-12-20
 };
 type Line = {
   zone_id: string; zone_name: string | null; destination: string;
@@ -317,6 +318,16 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
     const { data } = await supabase.rpc("loadq_list_urgence_cancel", { p_entry: r.entry_id });
     if (!data?.ok) return say(urgErr(data), { bad: true });
     say(`Urgence annulée pour ${r.name}.`); load();
+  };
+
+  // 2026-12-20 (Thomas): when an urgence starts loading (now / at a time / on hold), and who is loading.
+  const [startFor, setStartFor] = useState<Row | null>(null);
+  const setLoading = async (r: Row) => {
+    const cur = rows.find((x) => x.status === "loading" && x.entry_id !== r.entry_id);
+    if (!await ask.confirm(`Mettre ${r.name} EN CHARGEMENT ?${cur ? `\n\n${cur.name} arrête de charger et garde son numéro (ses passagers gardent leur place).` : ""}\n\nIl reste en chargement jusqu'à son départ, même si la file bouge.`, { ok: "Mettre en chargement" })) return;
+    const { data } = await supabase.rpc("loadq_list_set_loading", { p_entry: r.entry_id });
+    if (!data?.ok) return say(data?.error === "not_allowed" ? "Seuls l'admin principal et les donneurs d'urgence peuvent choisir qui charge." : err(data?.error), { bad: true });
+    say(`${r.name} est en chargement${data.previous ? ` (à la place de ${data.previous})` : ""}.`); load();
   };
 
   const nextPos = (rows.reduce((m, r) => Math.max(m, r.position), 0) || 0) + 1;
@@ -641,10 +652,14 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                   <div style={{ fontSize: 16, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     <span onClick={() => setProfileFor(r.driver_id)} title="Voir le profil"
                       style={{ cursor: "pointer", textDecoration: "underline", textDecorationColor: C.line, textUnderlineOffset: 3, WebkitTapHighlightColor: "transparent" }}>{r.name}</span>
-                    {r.status === "loading" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.green, borderRadius: 5, padding: "2px 7px", marginLeft: 8 }}>EN CHARGEMENT</span>}
+                    {r.status === "loading" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.green, borderRadius: 5, padding: "2px 7px", marginLeft: 8 }}>EN CHARGEMENT{r.loading_pinned ? " · CHOISI" : ""}</span>}
                     {swaps[r.driver_id] && <span title={`A échangé sa place avec ${swaps[r.driver_id].other_name}`} style={{ fontSize: 11, fontWeight: 800, color: "#B85A00", background: "#FFF1E2", border: "1px solid #FFC88F", borderRadius: 6, padding: "1px 7px", marginLeft: 6 }}>
                       ⇄ {(swaps[r.driver_id].other_name ?? "").split(" ")[0]} · {new Date(swaps[r.driver_id].at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}</span>}
                     {r.urgence && <span title="urgence — part avec 3 passagers" style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: C.red, borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>URGENCE · 3 PLACES</span>}
+                    {r.urgence && r.urgence_hold && <span title="L'urgence ne charge pas tant qu'elle est en attente" style={{ fontSize: 10.5, fontWeight: 800, color: "#8A5A00", background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>EN ATTENTE</span>}
+                    {r.urgence && !r.urgence_hold && r.urgence_start_at && new Date(r.urgence_start_at).getTime() > Date.now() && (
+                      <span title="Commence à charger à cette heure (derrière une voiture qui charge avec des passagers)" style={{ fontSize: 10.5, fontWeight: 800, color: "#8A5A00", background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>
+                        DÉBUT {new Date(r.urgence_start_at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ")}</span>)}
                     {ottawa[r.driver_id]?.ottawa && <span title="Ottawa — passe en fin de file à 19 h (sauf s'il charge)" style={{ fontSize: 10.5, fontWeight: 800, color: "#1D4ED8", background: "#E6EEFF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>OTTAWA</span>}
                     {!r.verified && <span title="non vérifié" style={{ fontSize: 10.5, fontWeight: 800, color: C.amber, background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>NON VÉRIFIÉ</span>}
                   </div>
@@ -679,6 +694,10 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                       onClick={() => r.urgence ? cancelUrgence(r) : setUrgFor({ driver_id: r.driver_id, name: r.name, position: r.position })}
                       disabled={!online}><Siren size={17} /></IconBtn>
                   )}
+                  {canGrant && r.urgence && (
+                    <IconBtn title="Quand cette urgence commence à charger : maintenant, à une heure, ou en attente" label="Début" onClick={() => setStartFor(r)} disabled={!online}><Clock size={17} /></IconBtn>)}
+                  {canGrant && r.status !== "loading" && (
+                    <IconBtn title="Mettre cette voiture en chargement (l'autre garde son numéro)" label="Charger" onClick={() => setLoading(r)} disabled={!online}><Play size={17} /></IconBtn>)}
                   {r.status === "loading" && (
                     <IconBtn title="Ajouter ou retirer du temps de chargement" label="+ Temps" onClick={() => addTime(r)} disabled={!online}><Timer size={17} /></IconBtn>)}
                   <IconBtn title="Absent — le retirer de la liste" label="Absent" onClick={() => markAbsent(r)} disabled={!online}><UserX size={17} /></IconBtn>
@@ -745,6 +764,17 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           onClose={() => setReceipt(null)} />
       )}
 
+      {startFor && (
+        <UrgStartDialog name={startFor.name} C={C} initial={{ hold: !!startFor.urgence_hold, at: startFor.urgence_start_at ?? null }}
+          onClose={() => setStartFor(null)}
+          onSave={async (startAt, hold) => {
+            const { data } = await supabase.rpc("loadq_list_urgence_schedule", { p_entry: startFor.entry_id, p_start_at: startAt, p_hold: hold });
+            const n = startFor.name; setStartFor(null);
+            if (!data?.ok) return say(urgErr(data), { bad: true });
+            say(hold ? `Urgence de ${n} en attente — elle ne charge pas.` : startAt ? `Urgence de ${n} : début à ${new Date(startAt).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}.` : `Urgence de ${n} : commence maintenant.`);
+            load();
+          }} />
+      )}
       {urgFor && line && (
         <UrgenceDialog target={urgFor} line={line} lineSize={rows.length} C={C}
           onClose={() => setUrgFor(null)}
@@ -1003,6 +1033,7 @@ function UrgenceDialog({ target, line, lineSize, C, onClose, onDone }: {
   const [pos, setPos] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [start, setStart] = useState<{ mode: "now" | "at" | "hold"; time: string }>({ mode: "now", time: "" });
   useEffect(() => {
     supabase.rpc("loadq_urgence_check", { p_driver: target.driver_id }).then(({ data }) => setAllow(data as Allowance));
   }, [target.driver_id]);
@@ -1010,15 +1041,18 @@ function UrgenceDialog({ target, line, lineSize, C, onClose, onDone }: {
   const grant = async () => {
     const n = Number(pos);
     if (where === "pos" && (!Number.isInteger(n) || n < 1)) return;
+    if (start.mode === "at" && !timeToIso(start.time)) return;
     setBusy(true);
     const { data } = await supabase.rpc("loadq_list_urgence", {
       p_zone: line.zone_id, p_dest: line.destination, p_driver: target.driver_id,
       p_pos: where === "front" ? null : n, p_note: note.trim() || null,
+      p_start_at: start.mode === "at" ? timeToIso(start.time) : null, p_hold: start.mode === "hold",
     });
     setBusy(false);
     if (!data?.ok) return onDone(urgErr(data), true);
-    onDone(`${target.name} en urgence au #${data.to} — part avec 3 passagers`
-      + (data.behind_loading_car ? " (derrière la voiture déjà en chargement)" : "") + ".");
+    onDone(`${target.name} en urgence — part avec 3 passagers`
+      + (data.hold ? " · EN ATTENTE (ne charge pas)" : data.start_at ? ` · début ${new Date(data.start_at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}` : "")
+      + (!data.hold && !data.start_at && data.behind_loading_car ? " (derrière la voiture déjà en chargement)" : "") + ".");
   };
   const box = (on: boolean) => ({ flex: 1, border: `2px solid ${on ? C.red : C.line}`, background: on ? "#FDF1EF" : C.sheet, borderRadius: 12, padding: "13px 14px", cursor: "pointer" });
   return (
@@ -1053,6 +1087,8 @@ function UrgenceDialog({ target, line, lineSize, C, onClose, onDone }: {
                 style={{ marginTop: 6, width: 90, border: `1px solid ${C.line}`, borderRadius: 8, padding: "7px 9px", fontSize: 15, background: C.sheet, color: C.ink }} />
             </div>
           </div>
+          <div style={{ fontSize: 12, fontWeight: 800, color: C.ink2, marginBottom: 6 }}>DÉBUT DU CHARGEMENT</div>
+          <StartChoice value={start} onChange={setStart} C={C} />
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Raison (facultatif)"
             style={{ width: "100%", border: `1px solid ${C.line}`, borderRadius: 10, padding: "12px 13px", fontSize: 15, marginBottom: 16, background: C.sheet, color: C.ink, outline: "none" }} />
           <div style={{ display: "flex", gap: 10 }}>
@@ -1556,6 +1592,69 @@ function FindDriver({ C, onClose, onPick }: { C: ReturnType<typeof useC>; onClos
           </div>))}
         {searched && hits.length === 0 && <div style={{ padding: 20, textAlign: "center", color: C.faint }}>Aucun chauffeur trouvé.</div>}
         {!searched && <div style={{ padding: 16, fontSize: 13, color: C.faint }}>Tapez au moins 2 lettres.</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------- urgence start (2026-12-20) ------------------------- */
+// "HH:MM" today on the tablet's clock (Ottawa); a time already passed means tomorrow.
+function timeToIso(hhmm: string): string | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return null;
+  const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+  return d.toISOString();
+}
+
+function StartChoice({ value, onChange, C }: { value: { mode: "now" | "at" | "hold"; time: string }; onChange: (v: { mode: "now" | "at" | "hold"; time: string }) => void; C: Palette }) {
+  const box = (on: boolean) => ({ flex: 1, border: `2px solid ${on ? C.ink : C.line}`, background: on ? C.strip : C.sheet, borderRadius: 12, padding: "11px 12px", cursor: "pointer" });
+  return (
+    <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+      <div style={box(value.mode === "now")} onClick={() => onChange({ ...value, mode: "now" })}>
+        <div style={{ fontWeight: 800 }}>Maintenant</div>
+        <div style={{ fontSize: 12, color: C.ink2 }}>Dès que possible</div>
+      </div>
+      <div style={box(value.mode === "at")} onClick={() => onChange({ ...value, mode: "at" })}>
+        <div style={{ fontWeight: 800 }}>À une heure</div>
+        <input type="time" value={value.time} onChange={(e) => onChange({ mode: "at", time: e.target.value })}
+          style={{ marginTop: 6, width: "100%", border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px", fontSize: 15, background: C.sheet, color: C.ink }} />
+      </div>
+      <div style={box(value.mode === "hold")} onClick={() => onChange({ ...value, mode: "hold" })}>
+        <div style={{ fontWeight: 800 }}>En attente</div>
+        <div style={{ fontSize: 12, color: C.ink2 }}>Ne charge pas</div>
+      </div>
+    </div>
+  );
+}
+
+function UrgStartDialog({ name, C, initial, onClose, onSave }: {
+  name: string; C: Palette; initial: { hold: boolean; at: string | null };
+  onClose: () => void; onSave: (startAt: string | null, hold: boolean) => void;
+}) {
+  const future = initial.at && new Date(initial.at).getTime() > Date.now();
+  const [v, setV] = useState<{ mode: "now" | "at" | "hold"; time: string }>({
+    mode: initial.hold ? "hold" : future ? "at" : "now",
+    time: future ? new Date(initial.at!).toTimeString().slice(0, 5) : "",
+  });
+  const ok = v.mode !== "at" || !!timeToIso(v.time);
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(26,25,23,.5)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 20, overflow: "auto", zIndex: 60 }}>
+      <div style={{ width: "100%", maxWidth: 520, background: C.sheet, color: C.ink, borderRadius: 16, marginTop: 40, overflow: "hidden" }}>
+        <div style={{ padding: "18px 22px 6px", display: "flex", alignItems: "center", gap: 10 }}>
+          <Clock size={21} />
+          <div style={{ fontSize: 20, fontWeight: 800 }}>Début du chargement — {name}</div>
+          <X size={22} style={{ marginLeft: "auto", cursor: "pointer", color: C.faint }} onClick={onClose} />
+        </div>
+        <div style={{ padding: "8px 22px 20px" }}>
+          <div style={{ fontSize: 13.5, color: C.ink2, marginBottom: 12 }}>Il garde sa place d'urgence. À l'heure choisie il commence à charger — toujours derrière une voiture qui charge déjà avec des passagers.</div>
+          <StartChoice value={v} onChange={setV} C={C} />
+          <div style={{ display: "flex", gap: 10 }}>
+            <div onClick={onClose} style={{ flex: "0 0 auto", padding: "13px 18px", borderRadius: 11, background: C.strip, fontWeight: 700, cursor: "pointer" }}>Annuler</div>
+            <div onClick={() => ok && onSave(v.mode === "at" ? timeToIso(v.time) : null, v.mode === "hold")}
+              style={{ flex: 1, textAlign: "center", padding: "13px 18px", borderRadius: 11, background: ok ? C.ink : "#C9C4BC", color: "#fff", fontWeight: 800, cursor: ok ? "pointer" : "default" }}>Enregistrer</div>
+          </div>
+        </div>
       </div>
     </div>
   );
