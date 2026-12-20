@@ -86,6 +86,8 @@ export default function LotPicker() {
                 <LotArt size={38} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.name} numberOfLines={1}>{z.name}</Text>
+                  {/* Each lot's address (Thomas, 2026-12-20), as stored on the lot. */}
+                  {!!(z.live?.address ?? (z as any).address) && <Text style={s.addr} numberOfLines={2}>{z.live?.address ?? (z as any).address}</Text>}
                   <Text style={s.sub} numberOfLines={1}>{getRegionName(z.region)}{dests ? ` · ${fr ? "vers" : "to"} ${dests}` : ""}</Text>
                   {z.live?.has_loading ? (
                     <View style={s.liveRow}><View style={s.dot} /><Text style={s.liveT}>{fr ? "Voiture en chargement" : "Car loading now"}</Text></View>
@@ -120,6 +122,7 @@ const s = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: Colors.border },
   name: { color: Colors.t1, fontSize: 14.5, fontWeight: "900" },
   sub: { color: Colors.t3, fontSize: 11.5, marginTop: 2 },
+  addr: { color: Colors.t2, fontSize: 12, marginTop: 2, lineHeight: 16 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 3 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.green },
   liveT: { color: Colors.green, fontSize: 11.5, fontWeight: "800" },
