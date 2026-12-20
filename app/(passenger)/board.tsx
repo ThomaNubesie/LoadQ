@@ -17,6 +17,7 @@ import RateTripSheet from "../../components/RateTripSheet";
 import SeatSvg from "../../components/SeatSvg";
 import ZoneMap from "../../components/ZoneMap";
 import { getVehicleImageUrl } from "../../utils/vehicleImage";
+import { HouseArt } from "../../components/LoadQArt";
 import { PushAPI } from "../../services/push";
 import { PassengersAPI } from "../../services/passengers";
 import { Mail } from "lucide-react-native";
@@ -271,6 +272,9 @@ export default function BoardScreen() {
             </View>
             <Text style={s.vehicle} numberOfLines={1}>{vehicle}</Text>
           </View>
+          {!!car.make && !isExpanded && (
+            <Image source={{ uri: getVehicleImageUrl(car.make || "", car.model || "", undefined, "side", car.color || undefined) }} style={s.cardThumb} resizeMode="contain" />
+          )}
           <Text style={s.fare}>{formatFare(car.fare_cents)}</Text>
           <Text style={s.chevron}>{isExpanded ? "▾" : "▸"}</Text>
         </TouchableOpacity>
@@ -521,6 +525,11 @@ export default function BoardScreen() {
           <Text style={s.sheetTitle}>{t("reserveSeatsTitle")}</Text>
           {reserveCar && (
             <>
+              {!!reserveCar.make && (
+                <View style={s.sheetHero}>
+                  <Image source={{ uri: getVehicleImageUrl(reserveCar.make || "", reserveCar.model || "", undefined, "side", reserveCar.color || undefined) }} style={{ width: "86%", height: "100%" }} resizeMode="contain" />
+                </View>
+              )}
               <View style={s.sheetDriver}>
                 <View style={[s.avatar, { width: 30, height: 30 }]}><Text style={s.avatarTxt}>{initials(reserveCar.driver_name)}</Text></View>
                 <View style={{ flex: 1 }}>
@@ -540,6 +549,15 @@ export default function BoardScreen() {
                 <Text style={s.priceLeft}>{reserveSeats} × {formatFare(reserveCar.fare_cents)}</Text>
                 <Text style={s.priceRight}>{formatFare((reserveCar.fare_cents ?? 0) * reserveSeats)}</Text>
               </View>
+              {/* The ride to the lot, offered where the seat is booked (2026-12-20) — same pickup services as before. */}
+              <TouchableOpacity style={s.liftRow} activeOpacity={0.85} onPress={() => { setReserveCar(null); router.push("/(passenger)/pickup-options" as any); }}>
+                <HouseArt size={30} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.liftT}>{lang === "fr" ? "Besoin d'un transport jusqu'au stationnement ?" : "Need a ride to the lot?"}</Text>
+                  <Text style={s.liftS}>{lang === "fr" ? "Un chauffeur vient vous chercher · dès 12,99 $" : "A driver picks you up · from $12.99"}</Text>
+                </View>
+                <Text style={s.liftPlus}>›</Text>
+              </TouchableOpacity>
               <Text style={s.holdNote}>{reserveCar.status === "loading" ? t("holdNote") : t("prebookNote")}</Text>
               {reserveErr && <Text style={s.reserveErr}>{reserveErr}</Text>}
               <TouchableOpacity style={[s.reserveBtn, { marginTop: 14 }, reserving && { opacity: 0.6 }]} disabled={reserving} onPress={confirmReserve} activeOpacity={0.85}>
@@ -854,4 +872,10 @@ const s = StyleSheet.create({
   priceRight:  { color: Colors.t1, fontSize: 13, fontWeight: "800" },
   holdNote:    { color: Colors.t3, fontSize: 10.5, marginTop: 8, lineHeight: 15 },
   reserveErr:  { color: Colors.red, fontSize: 12, marginTop: 8, fontWeight: "600" },
+  cardThumb: { width: 62, height: 34, marginRight: 6 },
+  sheetHero: { height: 110, borderRadius: 14, backgroundColor: "#F3EFE8", alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  liftRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12, padding: 11, borderRadius: 13, backgroundColor: "#FFF8F0", borderWidth: 1.5, borderColor: "#FFD3A8" },
+  liftT: { color: "#15171C", fontSize: 13, fontWeight: "800" },
+  liftS: { color: "#4A5260", fontSize: 11.5, marginTop: 2 },
+  liftPlus: { color: "#B85A00", fontSize: 20, fontWeight: "900" },
 });

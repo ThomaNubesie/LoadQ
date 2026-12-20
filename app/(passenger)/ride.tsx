@@ -211,7 +211,7 @@ export default function RideScreen() {
                 art={<VanArt width={70} height={38} />} title={fr ? "Voiture entière" : "Whole car"} badge={fr ? "PRIVÉE" : "PRIVATE"}
                 line={<Text style={s.optM}>{fr ? `Seulement votre groupe · ${prev.whole.seats} places` : `Just your group · ${prev.whole.seats} seats`}</Text>}
                 price={money(prev.whole.total_cents)} sub={fr ? "toute la voiture" : "whole car"} />
-              <Option on={false} onPress={() => router.push("/(passenger)/board" as any)}
+              <Option on={false} onPress={() => router.push("/(passenger)/lot" as any)}
                 art={<View style={{ width: 70, alignItems: "center" }}><LotArt size={38} /></View>} title={fr ? "Place à un stationnement" : "Seat from a lot"}
                 line={<Text style={s.optM}>{fr ? "Rejoignez la voiture à un stationnement LoadQ" : "Meet the car at a LoadQ lot"}</Text>}
                 price={fr ? "Voir ›" : "See ›"} sub={fr ? "voitures" : "cars"} />

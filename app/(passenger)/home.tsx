@@ -85,7 +85,7 @@ export default function PassengerHome() {
 
           <View style={s.tiles}>
             <Tile art={<HouseArt size={40} />} label={fr ? "Porte-à-porte" : "Door-to-door"} onPress={() => goRide()} />
-            <Tile art={<LotArt size={40} />} label={fr ? "Place au stationnement" : "Seat at a lot"} onPress={() => router.push("/(passenger)/board" as any)} />
+            <Tile art={<LotArt size={40} />} label={fr ? "Place au stationnement" : "Seat at a lot"} onPress={() => router.push("/(passenger)/lot" as any)} />
             <Tile art={<ParcelArt size={40} />} label={fr ? "Colis" : "Parcel"} onPress={parcel} />
             <Tile art={<CalendarArt size={40} />} label={fr ? "Réserver" : "Reserve"} onPress={() => goRide({ later: "1" })} />
           </View>
