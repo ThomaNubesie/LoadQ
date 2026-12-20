@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Alert, ActivityIndicator, Linking, Modal, Pressable, TextInput, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect } from "expo-router";
 import { AuthAPI } from "../../services/auth";
@@ -42,6 +42,13 @@ export default function ProfileScreen() {
   const [uploading, setUploading] = useState(false);
   const [unread,    setUnread]    = useState<number>(0);
   const [reviews,   setReviews]   = useState<Review[]>([]);
+  // A "new rating" notification opens the profile scrolled to the ratings (2026-12-20).
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const scrollRef = useRef<ScrollView>(null);
+  const [reviewsY, setReviewsY] = useState<number | null>(null);
+  useEffect(() => {
+    if (focus === "reviews" && reviewsY != null) setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, reviewsY - 12), animated: true }), 250);
+  }, [focus, reviewsY]);
   const [interacOpen, setInteracOpen] = useState(false);
   const [iEmail,    setIEmail]    = useState("");
   const [iPhone,    setIPhone]    = useState("");
@@ -142,7 +149,7 @@ export default function ProfileScreen() {
         <View style={{ width:24 }} />
       </View>
 
-      <ScrollView contentContainerStyle={s.inner}>
+      <ScrollView ref={scrollRef} contentContainerStyle={s.inner}>
         {update.available && (
           <TouchableOpacity style={s.updateRow} onPress={update.openStore} activeOpacity={0.85}>
             <View style={s.updateBadge}><Text style={s.updateBadgeTxt}>{update.behind}</Text></View>
@@ -230,7 +237,7 @@ export default function ProfileScreen() {
         </TouchableOpacity>
 
         {/* Mes avis — what clients said about me (2026-12-10); no client names */}
-        <MyReviewsCard fr={lang === "fr"} />
+        <View onLayout={(e) => setReviewsY(e.nativeEvent.layout.y)}><MyReviewsCard fr={lang === "fr"} /></View>
 
         {/* Interac — where passengers e-Transfer the fare */}
         <View style={[s.card, !(driver?.interac_email || driver?.interac_phone) && { borderColor: Colors.accent, borderWidth: 1 }]}>
