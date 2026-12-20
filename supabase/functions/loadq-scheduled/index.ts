@@ -28,6 +28,16 @@ async function driveKmMin(o: { lat: number; lng: number }, d: { lat: number; lng
   const j = await r.json(); const rt = j?.routes?.[0]; if (!rt) return null;
   return { km: (rt.distanceMeters || 0) / 1000, min: Math.round(parseInt(String(rt.duration)) / 60) };
 }
+// "8:30 PM" / "20:30" -> "20:30"; anything else -> null. The app sends 12-h labels; this used to accept only
+// "HH:MM", so every preferred time was dropped (Cynthia's 12-18 trip had none).
+function toHHMM(v: unknown): string | null {
+  const m = String(v ?? "").trim().match(/^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?$/);
+  if (!m) return null;
+  let h = parseInt(m[1], 10); const mi = parseInt(m[2], 10);
+  if (m[3]) { const pm = /p/i.test(m[3]); if (h === 12) h = pm ? 12 : 0; else if (pm) h += 12; }
+  if (h > 23 || mi > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`;
+}
 function payRef(): string { let n = ""; for (let i = 0; i < 5; i++) n += Math.floor(Math.random() * 10); return "LQ-" + n; }
 
 Deno.serve(async (req) => {
@@ -70,24 +80,38 @@ Deno.serve(async (req) => {
     // Ride type: 'whole' buys out the car (per_seat x capacity); 'share' = per_seat x seats.
     const rideType = String(b.ride_type) === "whole" ? "whole" : "share";
     const wholeSeats = await setting("scheduled_whole_car_seats", 6);
-    const seats = rideType === "whole" ? wholeSeats : Math.max(1, Math.min(8, parseInt(String(b.seats ?? 1)) || 1));
+    const askedSeats = Math.max(1, Math.min(8, parseInt(String(b.seats ?? 1)) || 1));
+    const seats = rideType === "whole" ? wholeSeats : askedSeats;
 
     // 2026-12-18 (Thomas): every door-to-door price ×factor (loadq_settings.scheduled_price_factor_x100000, 170303 =
     // ×1.70303) — Cynthia Shyngera's 96,51 $ trip (Tétrault, Montréal → 77 Defence St, Ottawa) becomes 164,36 $.
     // Each part is scaled after the 5 $ rounding so the parts still add up to the subtotal.
     const factor = (await setting("scheduled_price_factor_x100000", 100000)) / 100000;
-    const service_cents = Math.round((await setting("scheduled_service_cents", 1299)) * factor);
-    const fare_total_cents = Math.round(per_seat_cents * seats * factor);
-    const home_cents_scaled = Math.round(home_distance_cents * factor);
-    const subtotal = service_cents + fare_total_cents + home_cents_scaled;
-
+    const serviceBase = await setting("scheduled_service_cents", 1299);
     // Tax by origin province (region of the closest zone).
     const ON = ["ottawa", "toronto", "kingston"];
     const NB = ["moncton"];
     const region = String(zone.region || "").toLowerCase();
     const taxRate = NB.includes(region) ? 0.15 : ON.includes(region) ? 0.13 : 0.14975; // QC default
-    const tax_cents = Math.round(subtotal * taxRate);
-    const total = subtotal + tax_cents;
+    const price = (n: number) => {
+      const service_cents = Math.round(serviceBase * factor);
+      const fare_total_cents = Math.round(per_seat_cents * n * factor);
+      const home_cents_scaled = Math.round(home_distance_cents * factor);
+      const subtotal = service_cents + fare_total_cents + home_cents_scaled;
+      const tax_cents = Math.round(subtotal * taxRate);
+      return { service_cents, fare_total_cents, home_cents_scaled, subtotal, tax_cents, total: subtotal + tax_cents };
+    };
+
+    // preview (2026-12-20, Uber-style client app): both prices for the "choose a ride" list, nothing saved.
+    if (b.preview === true || b.preview === "true" || b.preview === "1") {
+      const sh = price(askedSeats), wh = price(wholeSeats);
+      return json({ ok: true, preview: true, closest_zone: zone.zone_id, home_distance_km: Math.round(leg.km * 10) / 10,
+        tax_rate: taxRate, fare_per_seat_cents: Math.round(per_seat_cents * factor),
+        share: { seats: askedSeats, total_cents: sh.total, subtotal_cents: sh.subtotal, tax_cents: sh.tax_cents },
+        whole: { seats: wholeSeats, total_cents: wh.total, subtotal_cents: wh.subtotal, tax_cents: wh.tax_cents } });
+    }
+
+    const { service_cents, fare_total_cents, home_cents_scaled, subtotal, tax_cents, total } = price(seats);
     const ref = payRef();
 
     const { data: ins, error } = await admin.from("loadq_ride_requests").insert({
@@ -97,7 +121,7 @@ Deno.serve(async (req) => {
       dest_region: dest, dest_address: dropoffAddr, dest_lat: dp.lat, dest_lng: dp.lng,
       departure_zone_id: zone.zone_id, scheduled_date: schedDate, seats,
       ride_type: rideType, tax_cents,
-      pickup_time: /^\d{1,2}:\d{2}$/.test(String(b.pickup_time || "")) ? String(b.pickup_time) : null,
+      pickup_time: toHHMM(b.pickup_time),
       time_block: ["05-09","09-13","13-17","17-22"].includes(String(b.time_block)) ? String(b.time_block) : null,
       fare_cents: total, pay_ref: ref, payment_method: "interac", status: "awaiting_payment",
       notes: (b.name || b.phone) ? `${b.name ?? ""} ${b.phone ?? ""}`.trim() : null,
