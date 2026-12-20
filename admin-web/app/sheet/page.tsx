@@ -192,6 +192,8 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
   const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
   const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
+  // Hooks must stay above every early return (a hook placed lower crashed the page — 2026-12-20).
+  const [startFor, setStartFor] = useState<Row | null>(null);    // urgence whose start (now / time / hold) is being set
 
   const say = (msg: string, opts: { undo?: () => void; bad?: boolean } = {}) => {
     setToast({ msg, ...opts });
@@ -321,7 +323,6 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   };
 
   // 2026-12-20 (Thomas): when an urgence starts loading (now / at a time / on hold), and who is loading.
-  const [startFor, setStartFor] = useState<Row | null>(null);
   const setLoading = async (r: Row) => {
     const cur = rows.find((x) => x.status === "loading" && x.entry_id !== r.entry_id);
     if (!await ask.confirm(`Mettre ${r.name} EN CHARGEMENT ?${cur ? `\n\n${cur.name} arrête de charger et garde son numéro (ses passagers gardent leur place).` : ""}\n\nIl reste en chargement jusqu'à son départ, même si la file bouge.`, { ok: "Mettre en chargement" })) return;
