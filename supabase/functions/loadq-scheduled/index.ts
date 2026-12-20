@@ -80,6 +80,8 @@ Deno.serve(async (req) => {
     // Ride type: 'whole' buys out the car (per_seat x capacity); 'share' = per_seat x seats.
     const rideType = String(b.ride_type) === "whole" ? "whole" : "share";
     const wholeSeats = await setting("scheduled_whole_car_seats", 6);
+    // 2026-12-20 (Thomas: "whole car 3 seats"): a whole car is PRICED as 3 seats; it still books the whole car (6).
+    const wholePriceSeats = await setting("scheduled_whole_car_price_seats", wholeSeats);
     const askedSeats = Math.max(1, Math.min(8, parseInt(String(b.seats ?? 1)) || 1));
     const seats = rideType === "whole" ? wholeSeats : askedSeats;
 
@@ -104,14 +106,14 @@ Deno.serve(async (req) => {
 
     // preview (2026-12-20, Uber-style client app): both prices for the "choose a ride" list, nothing saved.
     if (b.preview === true || b.preview === "true" || b.preview === "1") {
-      const sh = price(askedSeats), wh = price(wholeSeats);
+      const sh = price(askedSeats), wh = price(wholePriceSeats);
       return json({ ok: true, preview: true, closest_zone: zone.zone_id, home_distance_km: Math.round(leg.km * 10) / 10,
         tax_rate: taxRate, fare_per_seat_cents: Math.round(per_seat_cents * factor),
         share: { seats: askedSeats, total_cents: sh.total, subtotal_cents: sh.subtotal, tax_cents: sh.tax_cents },
         whole: { seats: wholeSeats, total_cents: wh.total, subtotal_cents: wh.subtotal, tax_cents: wh.tax_cents } });
     }
 
-    const { service_cents, fare_total_cents, home_cents_scaled, subtotal, tax_cents, total } = price(seats);
+    const { service_cents, fare_total_cents, home_cents_scaled, subtotal, tax_cents, total } = price(rideType === "whole" ? wholePriceSeats : seats);
     const ref = payRef();
 
     const { data: ins, error } = await admin.from("loadq_ride_requests").insert({
