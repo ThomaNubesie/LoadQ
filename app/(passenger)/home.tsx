@@ -3,7 +3,7 @@
 // Door-to-door (ride.tsx) · Seat at a lot (board.tsx, the car list) · Parcel · Reserve.
 // Replaces the board as the passenger landing screen; the board stays as the "seat at a lot" screen.
 import { useEffect, useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import MapView, { Marker, PROVIDER_DEFAULT, PROVIDER_GOOGLE } from "react-native-maps";
@@ -42,11 +42,7 @@ export default function PassengerHome() {
   const region = useMemo(() => center ? ({ ...center, latitudeDelta: 0.06, longitudeDelta: 0.06 }) : undefined, [center?.latitude, center?.longitude]);
 
   const goRide = (extra?: Record<string, string>) => router.push({ pathname: "/(passenger)/ride" as any, params: extra ?? {} });
-  const parcel = () => Alert.alert(
-    fr ? "Envoyer un colis" : "Send a parcel",
-    fr ? "Apportez votre colis à un stationnement LoadQ : un chauffeur le prend sur son trajet. L'envoi depuis l'app arrive bientôt."
-       : "Bring your parcel to a LoadQ lot: a driver takes it on their trip. Sending from the app is coming soon.",
-    [{ text: fr ? "Voir les stationnements" : "See the lots", onPress: () => router.push("/(passenger)/board" as any) }, { text: "OK" }]);
+  const parcel = () => router.push("/(passenger)/parcel" as any);
 
   return (
     <SafeAreaView style={s.screen} edges={["left", "right"]}>

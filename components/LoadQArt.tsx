@@ -72,3 +72,31 @@ export function PeopleArt({ width = 34, height = 14 }: { width?: number; height?
     </Svg>
   );
 }
+
+export function EnvelopeArt({ size = 40 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 64 64">
+      <Rect x={8} y={18} width={48} height={32} rx={4} fill="#fff" stroke={INK} strokeWidth={3} />
+      <Path d="M8 21 L32 38 L56 21" fill="none" stroke={O} strokeWidth={3} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+export function BigBoxArt({ size = 40 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 64 64">
+      <Rect x={8} y={16} width={48} height={38} rx={3} fill="#E9C793" stroke={INK} strokeWidth={3} />
+      <Path d="M8 26 H56 M27 16 V26 M37 16 V26" stroke={INK} strokeWidth={3} />
+      <Rect x={27} y={16} width={10} height={10} fill={O} />
+    </Svg>
+  );
+}
+
+export function PersonArt({ size = 40 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 64 64">
+      <Circle cx={32} cy={22} r={10} fill="#fff" stroke={INK} strokeWidth={3} />
+      <Path d="M12 54 C12 40 52 40 52 54" fill={O} stroke={INK} strokeWidth={3} />
+    </Svg>
+  );
+}

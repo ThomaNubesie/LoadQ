@@ -11,6 +11,8 @@ import { PassengerBoardAPI, MyTrip, ratingLabel, vehicleLabel } from "../../serv
 import { PickupAPI, MyPickup } from "../../services/pickup";
 import { ScheduledAPI, ScheduledRider } from "../../services/scheduled";
 import { ReviewsAPI, UnratedTrip } from "../../services/reviews";
+import { ParcelsAPI, MyParcel } from "../../services/parcels";
+import { ParcelArt } from "../../components/LoadQArt";
 import ReviewSheet from "../../components/ReviewSheet";
 import { PassengersAPI } from "../../services/passengers";
 import { getRegionName } from "../../constants/pricing";
@@ -54,6 +56,7 @@ export default function MyTripScreen() {
   const [pickup, setPickup]   = useState<MyPickup | null>(null);
   const [scheduled, setScheduled] = useState<ScheduledRider[]>([]);
   const [unrated, setUnrated] = useState<UnratedTrip[]>([]);
+  const [parcels, setParcels] = useState<MyParcel[]>([]);
   const [reviewing, setReviewing] = useState<UnratedTrip | null>(null);
   const [trip, setTrip]       = useState<MyTrip | null>(PassengerBoardAPI.cachedMyTrip());
   const [me, setMe]           = useState<{ id: string; name: string } | null>(null);
@@ -62,8 +65,10 @@ export default function MyTripScreen() {
   const [seatBusy, setSeatBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [tr, pk, sc, ur] = await Promise.all([PassengerBoardAPI.myTrip(), PickupAPI.myActivePickup(), ScheduledAPI.rider(), ReviewsAPI.unrated()]);
+    const [tr, pk, sc, ur, pc] = await Promise.all([PassengerBoardAPI.myTrip(), PickupAPI.myActivePickup(), ScheduledAPI.rider(), ReviewsAPI.unrated(), ParcelsAPI.mine()]);
     setTrip(tr); setPickup(pk); setScheduled(sc); setUnrated(ur);
+    // Parcels: waiting to be dropped, or on a car in the last 3 days.
+    setParcels(pc.filter((x) => x.status === "booked" || (x.status === "dropped" && Date.now() - new Date(x.created_at).getTime() < 3 * 86400000)));
   }, []);
 
   function cancelScheduled(r: ScheduledRider) {
@@ -221,6 +226,60 @@ export default function MyTripScreen() {
     </View>
   ) : null;
 
+  // Parcels booked in the app (2026-12-20): the drop-off code until it is dropped, then the driver and the estimated delivery.
+  const pfr = lang === "fr";
+  const pMoney = (c: number) => pfr ? `${(c / 100).toFixed(2).replace(".", ",")} $` : `$${(c / 100).toFixed(2)}`;
+  const openLot = (p: MyParcel) => Linking.openURL(Platform.OS === "ios"
+    ? `http://maps.apple.com/?daddr=${p.from_lat},${p.from_lng}`
+    : `geo:0,0?q=${p.from_lat},${p.from_lng}(${encodeURIComponent(p.from_lot ?? "")})`);
+  const askCancel = (p: MyParcel) => Alert.alert(pfr ? "Annuler ce colis ?" : "Cancel this parcel?", undefined, [
+    { text: pfr ? "Non" : "No", style: "cancel" },
+    { text: pfr ? "Oui, annuler" : "Yes, cancel", style: "destructive", onPress: async () => { await ParcelsAPI.cancel(p.id); load(); } }]);
+  const parcelCards = parcels.length > 0 ? (
+    <View style={{ gap: 10, marginBottom: 12 }}>
+      {parcels.map((p) => (
+        <View key={p.id} style={{ backgroundColor: Colors.card, borderWidth: 1, borderColor: "#FF8A1A", borderLeftWidth: 4, borderRadius: 15, padding: 14 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <ParcelArt size={36} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: "#B85A00", fontSize: 9.5, fontWeight: "800", letterSpacing: 1.2 }}>{pfr ? "COLIS" : "PARCEL"} · {p.code}</Text>
+              <Text style={{ color: Colors.t1, fontSize: 14, fontWeight: "800", marginTop: 2 }} numberOfLines={1}>{p.from_lot} → {p.to_label}</Text>
+              <Text style={{ color: Colors.t3, fontSize: 12, marginTop: 1 }} numberOfLines={1}>{p.recipient_name} · {pMoney(p.price_cents)}</Text>
+            </View>
+          </View>
+          {p.status === "booked" ? (
+            <>
+              <Text style={{ color: Colors.t2, fontSize: 12.5, marginTop: 9 }}>{pfr ? `Apportez-le à ${p.from_lot} et montrez le code ` : `Bring it to ${p.from_lot} and show the code `}<Text style={{ fontWeight: "900", color: Colors.t1 }}>{p.code}</Text>.</Text>
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                {p.from_lat != null && p.from_lng != null && (
+                  <TouchableOpacity onPress={() => openLot(p)} activeOpacity={0.8} style={{ backgroundColor: Colors.accentP, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+                    <Text style={{ color: Colors.accentPText, fontWeight: "800", fontSize: 12 }}>{pfr ? "Itinéraire" : "Directions"}</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity onPress={() => askCancel(p)} activeOpacity={0.8} style={{ borderWidth: 1.5, borderColor: Colors.red, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 }}>
+                  <Text style={{ color: Colors.red, fontWeight: "800", fontSize: 12 }}>{pfr ? "Annuler" : "Cancel"}</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : (
+            <View style={{ marginTop: 9 }}>
+              <Text style={{ color: Colors.t2, fontSize: 12.5 }}>
+                {p.parcel_eta ? (pfr ? "En route" : "On the way") : (pfr ? "Déposé — dans la voiture" : "Dropped — in the car")}
+                {p.parcel_eta ? ` · ${pfr ? "livraison estimée" : "estimated delivery"} ${new Date(p.parcel_eta).toLocaleTimeString(pfr ? "fr-CA" : "en-CA", { hour: "2-digit", minute: "2-digit" })}` : ""}
+              </Text>
+              {!!p.driver_name && <Text style={{ color: Colors.t1, fontSize: 12.5, fontWeight: "800", marginTop: 4 }}>{p.driver_name}{p.vehicle ? ` · ${p.vehicle}` : ""}</Text>}
+              {!!p.driver_phone && (
+                <TouchableOpacity onPress={() => Linking.openURL(`tel:${p.driver_phone}`)} activeOpacity={0.8} style={{ alignSelf: "flex-start", marginTop: 8, borderWidth: 1, borderColor: Colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+                  <Text style={{ color: Colors.t1, fontWeight: "800", fontSize: 12 }}>{pfr ? "Appeler le chauffeur" : "Call the driver"}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </View>
+      ))}
+    </View>
+  ) : null;
+
   const reviewCards = unrated.length > 0 ? (
     <View style={{ gap: 10, marginBottom: 12 }}>
       {unrated.map((u) => (
@@ -246,7 +305,8 @@ export default function MyTripScreen() {
           {reviewCards}
           {pickupCard}
           {scheduledCards}
-          {!pickup && scheduled.length === 0 && unrated.length === 0 && (
+          {parcelCards}
+          {!pickup && scheduled.length === 0 && unrated.length === 0 && parcels.length === 0 && (
             <View style={s.center}><Text style={s.empty}>{t("noActiveTrip")}</Text><Text style={s.sub}>{t("noActiveTripSub")}</Text>
               <TouchableOpacity style={s.goBoard} onPress={() => router.replace("/(passenger)/home" as any)}><Text style={s.goBoardTxt}>{t("navBoard")}</Text></TouchableOpacity>
             </View>
@@ -272,6 +332,7 @@ export default function MyTripScreen() {
         {reviewCards}
         {pickupCard}
         {scheduledCards}
+        {parcelCards}
 
         {trip.status === "held" && trip.hold_expires_at && (
           <View style={s.holdCard}>

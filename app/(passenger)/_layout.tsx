@@ -11,6 +11,7 @@ export default function PassengerLayout() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.bg } }}>
       <Stack.Screen name="home" />
       <Stack.Screen name="ride" />
+      <Stack.Screen name="parcel" />
       <Stack.Screen name="board" />
       <Stack.Screen name="my-trip" />
       <Stack.Screen name="alerts" />
