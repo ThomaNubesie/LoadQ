@@ -21,7 +21,7 @@ MODEL_FAMILY = {
     "hiace": "hiace", "hiace long": "hiace", "urvan": "urvan", "sprinter": "sprinter",
     "coaster": "coaster", "land cruiser": "land-cruiser", "prado": "land-cruiser-prado",
     "fortuner": "fortuner", "corolla": "corolla", "accord": "accord", "logan": "logan",
-    "oddessey": "odyssey", "grand  caravan": "grand-caravan", "grand caravan": "grand-caravan",
+    "oddessey": "odyssey", "grand  caravan": "grand-caravan", "grand caravan": "grand-caravan", "caravan": "grand-caravan",
     "town & country": "town-country", "rav4 prime (phev)": "rav4", "santa fe xl": "santa-fe",
     "santa fe": "santa-fe", "outlander sport": "outlander", "mazda5": "mazda5",
 }
