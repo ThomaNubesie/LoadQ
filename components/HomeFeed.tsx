@@ -30,6 +30,9 @@ export default function HomeFeed() {
   const [zone, setZone] = useState<{ id: string; name: string; region: string } | null>(null);
   const [dest, setDest] = useState<string | null>(null);
   const [cars, setCars] = useState<BoardCar[] | null>(null);
+  // When the nearest lot has no car, the nearest lot that has one is shown instead (Thomas, 2026-12-20).
+  const [nearest, setNearest] = useState<{ name: string } | null>(null);
+  const [km, setKm] = useState<number | null>(null);
 
   // 1. next booking
   const loadNext = useCallback(async () => {
@@ -41,27 +44,42 @@ export default function HomeFeed() {
     setNext(pc ? { kind: "parcel", p: pc } : null);
   }, []);
 
-  // 2. nearest lot (GPS → nearest, else the first lot) and its main destination (Montréal first, as on the board)
+  // 2. lots by distance (GPS; else the list order). The first one with a car in line wins; if none has a car, the
+  //    nearest is kept so the "usual times" card points at it. Main destination as on the board: Montréal first.
+  const mainDest = (region: string) => { const ds = getDestinationsFrom(region) as string[]; return ds.includes("montreal") ? "montreal" : ds[0] ?? null; };
   useEffect(() => {
+    if (!zones.length) return;
     let alive = true;
     (async () => {
       const loc = await tryGetUserLocation(4000);
-      let id: string | null = null;
-      if (loc) { const n = await PassengerBoardAPI.nearestZone(loc.coords.latitude, loc.coords.longitude); id = n?.id ?? null; }
-      if (!alive) return;
-      setZone((prev) => {
-        if (prev) return prev;
-        const z = zones.find((x) => x.id === id) ?? zones[0];
-        return z ? { id: z.id, name: z.name, region: z.region } : null;
-      });
+      const here = loc ? { lat: loc.coords.latitude, lng: loc.coords.longitude } : null;
+      const dist = (z: { latitude: number; longitude: number }) => {
+        if (!here) return null;
+        const R = 6371, dLa = (z.latitude - here.lat) * Math.PI / 180, dLo = (z.longitude - here.lng) * Math.PI / 180;
+        const h = Math.sin(dLa / 2) ** 2 + Math.cos(here.lat * Math.PI / 180) * Math.cos(z.latitude * Math.PI / 180) * Math.sin(dLo / 2) ** 2;
+        return 2 * R * Math.asin(Math.sqrt(h));
+      };
+      const ordered = zones.map((z) => ({ z, d: dist(z) })).sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
+      if (!alive || !ordered.length) return;
+      const first = ordered[0];
+      // Nearby only (within 60 km of the nearest): a lot in another city is not "next door".
+      const near = ordered.filter((o) => o.d == null || first.d == null || o.d - first.d <= 60).slice(0, 4);
+      for (const o of near) {
+        const d = mainDest(o.z.region);
+        if (!d) continue;
+        const list = await PassengerBoardAPI.board(o.z.id, d);
+        if (!alive) return;
+        if (list.length) {
+          setZone({ id: o.z.id, name: o.z.name, region: o.z.region }); setDest(d); setCars(list);
+          setNearest(o.z.id === first.z.id ? null : { name: first.z.name }); setKm(o.d);
+          return;
+        }
+      }
+      setZone({ id: first.z.id, name: first.z.name, region: first.z.region }); setDest(mainDest(first.z.region)); setCars([]);
+      setNearest(null); setKm(first.d);
     })();
     return () => { alive = false; };
   }, [zones.length]);
-  useEffect(() => {
-    if (!zone) return;
-    const ds = getDestinationsFrom(zone.region) as string[];
-    setDest(ds.includes("montreal") ? "montreal" : ds[0] ?? null);
-  }, [zone?.id]);
   const loadCars = useCallback(async () => {
     if (!zone || !dest) return;
     const cached = PassengerBoardAPI.cachedBoard(zone.id, dest);
@@ -125,6 +143,9 @@ export default function HomeFeed() {
       {zone && shown.length > 0 && (
         <>
           <Sec title={`${fr ? "Départs maintenant" : "Leaving now"} · ${zone.name}`} link={fr ? "Tout voir ›" : "See all ›"} onLink={() => openBoard()} />
+          {nearest && (
+            <Text style={s.alt}>{fr ? `Aucune voiture à ${nearest.name} — voici le stationnement le plus proche avec des voitures` : `No car at ${nearest.name} — here is the nearest lot with cars`}{km != null ? ` (${km < 10 ? km.toFixed(1) : Math.round(km)} km)` : ""}.</Text>
+          )}
           {shown.map((c) => {
             const r = ratingLabel(c.rating_avg, c.rating_count);
             const loading = c.status === "loading";
@@ -205,6 +226,7 @@ const s = StyleSheet.create({
   sec: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 16, marginBottom: 7, gap: 8 },
   secT: { color: Colors.t1, fontSize: 14, fontWeight: "900", flex: 1 },
   secL: { color: Colors.accentWarmText, fontSize: 12, fontWeight: "800" },
+  alt: { color: Colors.t2, fontSize: 11.5, marginTop: -3, marginBottom: 7, lineHeight: 16 },
   card: { backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 11, marginBottom: 8 },
   mine: { borderWidth: 2, borderColor: ORANGE },
   ct: { flexDirection: "row", alignItems: "center", gap: 10 },
