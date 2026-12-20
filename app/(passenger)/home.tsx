@@ -17,6 +17,7 @@ import { PassengersAPI } from "../../services/passengers";
 import { PointsPill } from "../../components/PointsCard";
 import PassengerBottomNav from "../../components/PassengerBottomNav";
 import RateTripSheet from "../../components/RateTripSheet";
+import HomeFeed from "../../components/HomeFeed";
 import { HouseArt, LotArt, ParcelArt, CalendarArt } from "../../components/LoadQArt";
 
 const ORANGE = "#FF8A1A";
@@ -89,6 +90,9 @@ export default function PassengerHome() {
             <Tile art={<ParcelArt size={40} />} label={fr ? "Colis" : "Parcel"} onPress={parcel} />
             <Tile art={<CalendarArt size={40} />} label={fr ? "Réserver" : "Reserve"} onPress={() => goRide({ later: "1" })} />
           </View>
+
+          {/* Next booking · live departures · usual times + invite (2026-12-20) */}
+          <HomeFeed />
         </ScrollView>
       </View>
 

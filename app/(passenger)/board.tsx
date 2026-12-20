@@ -45,7 +45,9 @@ export default function BoardScreen() {
   const insets = useSafeAreaInsets();
   const sheetPad = { paddingBottom: 26 + insets.bottom };
   const { zones } = useZones();
-  const { zoneId: paramZoneId } = useLocalSearchParams<{ zoneId?: string }>();
+  // dest / reserve (2026-12-20): « Réserver » on a home-screen car opens this board on that car's booking sheet.
+  const { zoneId: paramZoneId, dest: paramDest, reserve: paramReserve } = useLocalSearchParams<{ zoneId?: string; dest?: string; reserve?: string }>();
+  const reserveDone = useRef(false);
 
   // City = region. homeCity is where the rider may reserve; other cities are view-only.
   const [homeCity, setHomeCity]         = useState<string | null>(null);
@@ -154,6 +156,7 @@ export default function BoardScreen() {
   // Default destination once a zone resolves — prefer Montréal, else first.
   useEffect(() => {
     if (destinations.length && (!dest || !destinations.includes(dest as any))) {
+      if (paramDest && destinations.includes(paramDest as any)) { setDest(paramDest); return; }
       setDest(destinations.includes("montreal") ? "montreal" : destinations[0]);
     }
   }, [destinations, dest]);
@@ -172,6 +175,13 @@ export default function BoardScreen() {
     const sub = PassengerBoardAPI.subscribeBoard(zoneId, loadBoard);
     return () => { sub.unsubscribe(); };
   }, [zoneId, dest, loadBoard]);
+
+  // Open the booking sheet for the car chosen on the home screen, once.
+  useEffect(() => {
+    if (!paramReserve || reserveDone.current || !cars.length) return;
+    const c = cars.find((x) => x.queue_entry_id === paramReserve);
+    if (c && c.seats_left > 0) { reserveDone.current = true; openReserve(c); }
+  }, [cars, paramReserve]);
 
   const now = useNow(cars.length ? 1000 : 30000, true);
 
