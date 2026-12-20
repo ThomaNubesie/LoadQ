@@ -122,6 +122,25 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   // 2026-12-11 (Thomas): change the price when registering — principal admin / admins. Empty = the car's price.
   const [price, setPrice] = useState("");
   const [canPrice, setCanPrice] = useState(false);
+  // Parcel booked in the client app (2026-12-20): the writer types the client's drop-off code and the form fills in.
+  // The price is the one the client was shown in the app (lot 30/50/75 $, address = Kolis); it is put on the seat
+  // server-side by loadq_parcel_booking_attach, so writers who cannot change prices still get it right.
+  const [appCode, setAppCode] = useState("");
+  const [appBooking, setAppBooking] = useState<{ code: string; price_cents: number; to_label: string; size: string; note: string | null } | null>(null);
+  const loadAppCode = async () => {
+    if (!appCode.trim()) return;
+    const { data } = await supabase.rpc("loadq_parcel_booking_get", { p_code: appCode.trim() });
+    if (!data?.ok) { setAppBooking(null); return say(data?.error === "not_found" ? "Code introuvable (ou déjà déposé / annulé) · Code not found." : "Code : accès refusé · Code: not allowed.", true); }
+    setKind("parcel");
+    setName(data.sender_name ?? ""); setPhone(data.sender_phone ?? ""); setEmail(data.sender_email ?? "");
+    setRName(data.recipient_name ?? ""); setRPhone(data.recipient_phone ?? ""); setREmail(data.recipient_email ?? "");
+    setPayer(data.payer ?? null); setPayIntent(data.pay_method === "cash" ? "cash" : "interac"); setPrice("");
+    if (data.to_zone_id) {
+      if (lots.some((l) => l.id === data.to_zone_id)) { setDropLot(data.to_zone_id); setDropAddr(""); }
+      else { setDropLot(""); setDropAddr(""); say(`Ce colis va à ${data.to_label} — ce n'est pas la destination de cette voiture · This parcel goes to ${data.to_label}.`, true); }
+    } else { setDropLot(""); setDropAddr(data.to_address ?? ""); }
+    setAppBooking({ code: data.code, price_cents: data.price_cents, to_label: data.to_label ?? "", size: data.size, note: data.note ?? null });
+  };
   useEffect(() => {
     Promise.all([supabase.rpc("loadq_sheet_is_lead"), supabase.rpc("loadq_is_admin")])
       .then(([a, b]) => setCanPrice(a.data === true || b.data === true));
@@ -145,7 +164,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   };
   // Customer card + move to another driver (2026-12-03).
   const [custFor, setCustFor] = useState<string | null>(null);
-  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setREmail(""); setPayIntent(null); setPrice(""); };
+  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setREmail(""); setPayIntent(null); setPrice(""); setAppCode(""); setAppBooking(null); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
@@ -153,7 +172,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   // A seat awaiting the passenger's yes/no, with what they are being shown.
   const [pending, setPending] = useState<{ seat_no: number; name: string; phone: string; count: number; disclosure: any;
     kind: "passenger" | "parcel"; email: string; rName: string; rPhone: string; rEmail?: string; intent: "interac" | "cash";
-    dropLot?: string; dropAddr?: string; payer?: "sender" | "recipient" | "split" | null } | null>(null);
+    dropLot?: string; dropAddr?: string; payer?: "sender" | "recipient" | "split" | null; appCode?: string } | null>(null);
 
   const load = async () => {
     const { data } = await supabase.rpc("loadq_seats_for_entry", { p_entry: entryId });
@@ -196,9 +215,12 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
       if (!Number.isFinite(c) || c < 0 || c > 100000) return say("Prix invalide · Invalid price.", true);
       if (c !== disc.rate_cents) { disc.rate_cents = c; disc.estimate_cents = c; disc.custom_price = true; }
     }
+    // A parcel booked in the app: the client accepts the price they were shown there.
+    const app = kind === "parcel" && appBooking ? appBooking : null;
+    if (app) { disc.rate_cents = app.price_cents; disc.estimate_cents = app.price_cents; disc.custom_price = false; disc.app_booking = app.code; }
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
       kind, email: email.trim(), rName: rName.trim(), rPhone: rPhone.trim(), rEmail: kind === "parcel" ? rEmail.trim() : "", intent: payIntent,
-      dropLot, dropAddr: dropAddr.trim(), payer });
+      dropLot, dropAddr: dropAddr.trim(), payer, appCode: app?.code });
   };
 
   // The passenger said yes: create the seat, then stamp the acceptance with what was on screen.
@@ -212,6 +234,10 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     }).then((r) => r.data));
     if (!d?.ok) { setPending(null); return say(errText(d?.error), true); }
     const ids: string[] = d.ids ?? [];
+    if (p.appCode) {
+      const { data: at } = await supabase.rpc("loadq_parcel_booking_attach", { p_code: p.appCode, p_seat_ids: ids });
+      if (!at?.ok) say("Colis créé, mais le code de l'app n'a pas été lié (prix de l'app non appliqué).", true);
+    }
     if (p.disclosure?.custom_price) {
       const { data: pr } = await supabase.rpc("loadq_seat_set_price", { p_ids: ids, p_cents: p.disclosure.rate_cents });
       if (!pr?.ok) say("Place créée, mais le prix modifié n'a pas été enregistré.", true);
@@ -429,6 +455,18 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                   <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Courriel · Email"
                     inputMode="email" type="email" autoCapitalize="none" style={{ ...inp(C), marginTop: 7 }} />
                 </>) : (<>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "2px 0 5px" }}>CODE DE L'APP (SI LE CLIENT EN A UN) · APP CODE</div>
+                  <div style={{ display: "flex", gap: 7, marginBottom: 6 }}>
+                    <input value={appCode} onChange={(e) => { setAppCode(e.target.value.toUpperCase()); setAppBooking(null); }} placeholder="P-1234"
+                      autoCapitalize="characters" onKeyDown={(e) => { if (e.key === "Enter") loadAppCode(); }} style={{ ...inp(C), flex: 1, letterSpacing: 2, fontWeight: 800 }} />
+                    <button onClick={loadAppCode} style={{ ...btn(C, "dark"), background: PARCEL, borderColor: PARCEL }}>Remplir · Fill</button>
+                  </div>
+                  {appBooking && (
+                    <div style={{ fontSize: 12.5, color: C.ink, background: C.sheet, border: `1px solid ${PARCEL}`, borderRadius: 9, padding: "7px 10px", marginBottom: 8 }}>
+                      <b>{appBooking.code}</b> · {{ envelope: "enveloppe", box: "boîte", large: "grand" }[appBooking.size] ?? appBooking.size} · vers <b>{appBooking.to_label}</b> · prix de l'app <b>{(appBooking.price_cents / 100).toFixed(2).replace(".", ",")} $</b>
+                      {appBooking.note ? <> · note : {appBooking.note}</> : null}
+                    </div>
+                  )}
                   <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "2px 0 5px" }}>EXPÉDITEUR · SENDER</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
                     <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom · Name" style={inp(C)} />
