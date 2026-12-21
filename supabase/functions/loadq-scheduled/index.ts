@@ -95,25 +95,30 @@ Deno.serve(async (req) => {
     const NB = ["moncton"];
     const region = String(zone.region || "").toLowerCase();
     const taxRate = NB.includes(region) ? 0.15 : ON.includes(region) ? 0.13 : 0.14975; // QC default
-    const price = (n: number) => {
+    // PTC licence (2026-12-20): $0.12 accessibility surcharge per passenger seat (a whole car = one trip), shown in the
+    // total. Added after tax; its tax treatment is to be confirmed with the accountant.
+    const surOn = (await setting("ptc_passenger_surcharge_on", 0)) === 1;
+    const surEach = surOn ? await setting("city_accessibility_surcharge_cents", 12) : 0;
+    const price = (n: number, trips: number = n) => {
       const service_cents = Math.round(serviceBase * factor);
       const fare_total_cents = Math.round(per_seat_cents * n * factor);
       const home_cents_scaled = Math.round(home_distance_cents * factor);
       const subtotal = service_cents + fare_total_cents + home_cents_scaled;
       const tax_cents = Math.round(subtotal * taxRate);
-      return { service_cents, fare_total_cents, home_cents_scaled, subtotal, tax_cents, total: subtotal + tax_cents };
+      const surcharge_cents = surEach * trips;
+      return { service_cents, fare_total_cents, home_cents_scaled, subtotal, tax_cents, surcharge_cents, total: subtotal + tax_cents + surcharge_cents };
     };
 
     // preview (2026-12-20, Uber-style client app): both prices for the "choose a ride" list, nothing saved.
     if (b.preview === true || b.preview === "true" || b.preview === "1") {
-      const sh = price(askedSeats), wh = price(wholePriceSeats);
+      const sh = price(askedSeats), wh = price(wholePriceSeats, 1);
       return json({ ok: true, preview: true, closest_zone: zone.zone_id, home_distance_km: Math.round(leg.km * 10) / 10,
         tax_rate: taxRate, fare_per_seat_cents: Math.round(per_seat_cents * factor),
-        share: { seats: askedSeats, total_cents: sh.total, subtotal_cents: sh.subtotal, tax_cents: sh.tax_cents },
-        whole: { seats: wholeSeats, total_cents: wh.total, subtotal_cents: wh.subtotal, tax_cents: wh.tax_cents } });
+        share: { seats: askedSeats, total_cents: sh.total, subtotal_cents: sh.subtotal, tax_cents: sh.tax_cents, surcharge_cents: sh.surcharge_cents },
+        whole: { seats: wholeSeats, total_cents: wh.total, subtotal_cents: wh.subtotal, tax_cents: wh.tax_cents, surcharge_cents: wh.surcharge_cents } });
     }
 
-    const { service_cents, fare_total_cents, home_cents_scaled, subtotal, tax_cents, total } = price(rideType === "whole" ? wholePriceSeats : seats);
+    const { service_cents, fare_total_cents, home_cents_scaled, subtotal, tax_cents, surcharge_cents, total } = rideType === "whole" ? price(wholePriceSeats, 1) : price(seats);
     const ref = payRef();
 
     const { data: ins, error } = await admin.from("loadq_ride_requests").insert({
@@ -135,7 +140,7 @@ Deno.serve(async (req) => {
       ride_type: rideType, time_block: b.time_block ?? null, pickup_time: b.pickup_time ?? null,
       closest_zone: zone.zone_id, home_distance_km: Math.round(leg.km * 10) / 10,
       service_cents, fare_per_seat_cents: Math.round(per_seat_cents * factor), fare_to_city_cents: fare_total_cents,
-      home_distance_cents: home_cents_scaled, subtotal_cents: subtotal, tax_cents, tax_rate: taxRate, total_cents: total,
+      home_distance_cents: home_cents_scaled, subtotal_cents: subtotal, tax_cents, tax_rate: taxRate, surcharge_cents, total_cents: total,
     });
   } catch (e) {
     return json({ error: String((e as Error)?.message ?? e) }, 500);
