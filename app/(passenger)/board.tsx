@@ -18,6 +18,7 @@ import SeatSvg from "../../components/SeatSvg";
 import ZoneMap from "../../components/ZoneMap";
 import { getVehicleImageUrl } from "../../utils/vehicleImage";
 import { HouseArt } from "../../components/LoadQArt";
+import { supabase } from "../../services/supabase";
 import { PushAPI } from "../../services/push";
 import { PassengersAPI } from "../../services/passengers";
 import { Mail } from "lucide-react-native";
@@ -48,6 +49,9 @@ export default function BoardScreen() {
   // dest / reserve (2026-12-20): « Réserver » on a home-screen car opens this board on that car's booking sheet.
   const { zoneId: paramZoneId, dest: paramDest, reserve: paramReserve } = useLocalSearchParams<{ zoneId?: string; dest?: string; reserve?: string }>();
   const reserveDone = useRef(false);
+  // PTC licence (2026-12-20): the $0.12 accessibility surcharge, shown before booking and added to the seat price.
+  const [surcharge, setSurcharge] = useState(0);
+  useEffect(() => { supabase.rpc("loadq__pax_surcharge_cents").then(({ data }) => setSurcharge(typeof data === "number" ? data : 0)); }, []);
 
   // City = region. homeCity is where the rider may reserve; other cities are view-only.
   const [homeCity, setHomeCity]         = useState<string | null>(null);
@@ -559,6 +563,16 @@ export default function BoardScreen() {
                 <Text style={s.priceLeft}>{reserveSeats} × {formatFare(reserveCar.fare_cents)}</Text>
                 <Text style={s.priceRight}>{formatFare((reserveCar.fare_cents ?? 0) * reserveSeats)}</Text>
               </View>
+              {surcharge > 0 && (<>
+                <View style={s.priceRow}>
+                  <Text style={s.priceLeft}>{lang === "fr" ? "Supplément d'accessibilité (Ville d'Ottawa)" : "Accessibility surcharge (City of Ottawa)"} · {reserveSeats} × {formatFare(surcharge)}</Text>
+                  <Text style={s.priceRight}>{formatFare(surcharge * reserveSeats)}</Text>
+                </View>
+                <View style={s.priceRow}>
+                  <Text style={[s.priceLeft, { fontWeight: "900" }]}>Total</Text>
+                  <Text style={s.priceRight}>{formatFare(((reserveCar.fare_cents ?? 0) + surcharge) * reserveSeats)}</Text>
+                </View>
+              </>)}
               {/* The ride to the lot, offered where the seat is booked (2026-12-20) — same pickup services as before. */}
               <TouchableOpacity style={s.liftRow} activeOpacity={0.85} onPress={() => { setReserveCar(null); router.push("/(passenger)/pickup-options" as any); }}>
                 <HouseArt size={30} />
