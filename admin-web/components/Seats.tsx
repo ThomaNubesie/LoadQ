@@ -118,7 +118,8 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const [payer, setPayer] = useState<"sender" | "recipient" | "split" | null>(null);
   useEffect(() => { supabase.rpc("loadq_parcel_dropoff_lots", { p_entry: entryId }).then(({ data }) => setLots(Array.isArray(data) ? data : [])); }, [entryId]);
   // How the customer pays, chosen at registration (2026-12-05): only Interac sends the instructions.
-  const [payIntent, setPayIntent] = useState<"interac" | "cash" | null>(null);
+  // PTC licence (2026-12-20): no cash for new seats — Interac only, pre-selected. Legacy cash seats still close below.
+  const [payIntent, setPayIntent] = useState<"interac" | "cash" | null>("interac");
   // 2026-12-11 (Thomas): change the price when registering — principal admin / admins. Empty = the car's price.
   const [price, setPrice] = useState("");
   const [canPrice, setCanPrice] = useState(false);
@@ -134,7 +135,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     setKind("parcel");
     setName(data.sender_name ?? ""); setPhone(data.sender_phone ?? ""); setEmail(data.sender_email ?? "");
     setRName(data.recipient_name ?? ""); setRPhone(data.recipient_phone ?? ""); setREmail(data.recipient_email ?? "");
-    setPayer(data.payer ?? null); setPayIntent(data.pay_method === "cash" ? "cash" : "interac"); setPrice("");
+    setPayer(data.payer ?? null); setPayIntent("interac"); setPrice("");
     if (data.to_zone_id) {
       if (lots.some((l) => l.id === data.to_zone_id)) { setDropLot(data.to_zone_id); setDropAddr(""); }
       else { setDropLot(""); setDropAddr(""); say(`Ce colis va à ${data.to_label} — ce n'est pas la destination de cette voiture · This parcel goes to ${data.to_label}.`, true); }
@@ -164,7 +165,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   };
   // Customer card + move to another driver (2026-12-03).
   const [custFor, setCustFor] = useState<string | null>(null);
-  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setREmail(""); setPayIntent(null); setPrice(""); setAppCode(""); setAppBooking(null); };
+  const resetForm = () => { setDropLot(""); setDropAddr(""); setPayer(null); setPicked(false); setSugg([]); setAdding(null); setName(""); setPhone(""); setCount(1); setKind("passenger"); setEmail(""); setRName(""); setRPhone(""); setREmail(""); setPayIntent("interac"); setPrice(""); setAppCode(""); setAppBooking(null); };
   // A live Stripe payment link for one seat. Held open until the webhook flips the seat,
   // which is why the panel polls while it is showing.
   const [pay, setPay] = useState<{ seat: string; url: string; reference: string } | null>(null);
@@ -203,7 +204,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     // Phone and email are required (2026-12-05, Thomas: "email and phone number should not be facultatif").
     if (phone.replace(/\D/g, "").length < 10) return say(kind === "parcel" ? "Le téléphone de l'expéditeur (10 chiffres) · Sender's phone (10 digits)." : "Le téléphone du passager (10 chiffres) · Passenger's phone (10 digits).", true);
     if (kind === "passenger" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Le courriel du passager (ex. nom@exemple.com) · Passenger's email (e.g. name@example.com).", true);
-    if (!payIntent) return say("Choisissez le paiement : Interac ou Comptant · Choose payment: Interac or Cash.", true);
+    if (!payIntent) return say("Choisissez le paiement : Interac · Choose payment: Interac.", true);
     if (kind === "passenger" && email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return say("Courriel invalide · Invalid email.", true);
     // parcel emails are optional, but must be well-formed when given (2026-12-17)
     if (kind === "parcel" && [email, rEmail].some((x) => x.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.trim()))) return say("Courriel invalide · Invalid email.", true);
@@ -386,7 +387,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (!data?.ok) {
       await load();
       return say(data?.error === "unmarked_seats"
-        ? "Choisissez Interac ou Comptant pour chaque place non payée (ou libérez-la)."
+        ? "Choisissez Interac pour chaque place non payée (ou libérez-la)."
         : errText(data?.error), true);
     }
     onDeparted(data.receipt);
@@ -513,11 +514,12 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 })()}
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: "1 1 120px" }}>Paiement · Payment</span>
-                  {(["interac", "cash"] as const).map((m) => (
+                  {(["interac"] as const).map((m) => (
                     <span key={m} onClick={() => setPayIntent(m)} style={{ padding: "9px 14px", borderRadius: 9, fontWeight: 800, fontSize: 14, cursor: "pointer",
                       border: `1.5px solid ${payIntent === m ? (m === "interac" ? AZURE : C.green) : C.line}`,
                       background: payIntent === m ? (m === "interac" ? AZURE : C.green) : C.sheet, color: payIntent === m ? "#fff" : C.ink }}>
-                      {m === "interac" ? "Interac" : "Comptant · Cash"}</span>))}
+                      Interac</span>))}
+                  <span style={{ fontSize: 11.5, color: C.faint, flex: "1 1 100%" }}>Pas de comptant (règle du permis de la Ville) · No cash (City licence rule)</span>
                 </div>
                 {canPrice && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
@@ -590,7 +592,6 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                       <Mini C={C} label="Comptant" title={s.to_driver ? `Payé comptant à ${driver}` : "Payé comptant (reçu par l'écrivain)"} onClick={() => markCash(s)}><Banknote size={15} /></Mini>}
                     {!s.pay_intent && <>
                       <Mini C={C} label="→ Interac" title="Paiement prévu : Interac (le chauffeur encaisse en route)" onClick={() => setIntent(s, "interac")}><Smartphone size={15} /></Mini>
-                      <Mini C={C} label="→ Comptant" title="Paiement prévu : comptant (le chauffeur encaisse en route)" onClick={() => setIntent(s, "cash")}><Banknote size={15} /></Mini>
                     </>}
                     <Mini C={C} label="Libérer" title="Libérer la place" danger onClick={() => release(s)}><Trash2 size={15} /></Mini>
                   </div>
@@ -649,7 +650,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
         <div style={{ padding: "13px 18px", borderTop: `1px solid ${C.line}` }}>
           {unmarked.length > 0 ? (
             <div style={{ fontSize: 12.5, color: C.red, fontWeight: 700, marginBottom: 9 }}>
-              {unmarked.length} place(s) sans mode de paiement — choisissez Interac ou Comptant pour partir.
+              {unmarked.length} place(s) sans mode de paiement — choisissez Interac pour partir.
             </div>
           ) : owing.length > 0 && (
             <div style={{ fontSize: 12.5, color: C.amber, fontWeight: 700, marginBottom: 9 }}>
@@ -901,7 +902,8 @@ export function errText(e?: string) {
     no_vehicle_on_entry: "Ce chauffeur n'a pas de véhicule sur la feuille.",
     seat_out_of_range: "Cette voiture n'a pas autant de places.",
     unpaid_seats: "Des places ne sont pas encaissées.",
-    unmarked_seats: "Choisissez Interac ou Comptant pour chaque place non payée.",
+    unmarked_seats: "Choisissez Interac pour chaque place non payée.",
+    cash_not_allowed: "Le comptant n'est plus accepté (permis de la Ville) — utilisez Interac.",
     use_refund: "Payé par carte ou crédit — passez par un remboursement.",
     payout_sent: "Le chauffeur a déjà été payé pour ce départ — plus de changement possible.",
     target_not_on_line: "Cette voiture n'est plus sur la ligne.",
