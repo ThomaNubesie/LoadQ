@@ -106,6 +106,7 @@ type Row = {
   return_zone: string | null;
   urgence?: boolean; capacity?: number;
   urgence_hold?: boolean; urgence_start_at?: string | null; loading_pinned?: boolean;   // 2026-12-20
+  vehicle_too_old?: boolean; vehicle_year?: number | null;   // PTC licence: > 10 model years, refused from 2027-01-19
 };
 type Line = {
   zone_id: string; zone_name: string | null; destination: string;
@@ -648,6 +649,7 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
                       <span title="Commence à charger à cette heure (derrière une voiture qui charge avec des passagers)" style={{ fontSize: 10.5, fontWeight: 800, color: "#8A5A00", background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>
                         DÉBUT {new Date(r.urgence_start_at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ")}</span>)}
                     {ottawa[r.driver_id]?.ottawa && <span title="Ottawa — passe en fin de file à 19 h (sauf s'il charge)" style={{ fontSize: 10.5, fontWeight: 800, color: "#1D4ED8", background: "#E6EEFF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>OTTAWA</span>}
+                    {r.vehicle_too_old && <span title="Règle du permis : véhicule de plus de 10 ans — refusé sur la file à partir du 19 janvier 2027" style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: "#8A5A00", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>VÉHICULE {r.vehicle_year} · &gt; 10 ANS</span>}
                     {!r.verified && <span title="non vérifié" style={{ fontSize: 10.5, fontWeight: 800, color: C.amber, background: "#FBF2DF", borderRadius: 5, padding: "2px 7px", marginLeft: 6 }}>NON VÉRIFIÉ</span>}
                   </div>
                   <div style={{ fontSize: 13, color: C.ink2, marginTop: 1 }}>
