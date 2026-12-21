@@ -214,11 +214,13 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (canPrice && price.trim()) {
       const c = Math.round(parseFloat(price.replace(",", ".")) * 100);
       if (!Number.isFinite(c) || c < 0 || c > 100000) return say("Prix invalide · Invalid price.", true);
-      if (c !== disc.rate_cents) { disc.rate_cents = c; disc.estimate_cents = c; disc.custom_price = true; }
+      if (c !== disc.rate_cents) { disc.rate_cents = c; disc.estimate_cents = c + (disc.surcharge_cents ?? 0); disc.custom_price = true; }
     }
     // A parcel booked in the app: the client accepts the price they were shown there.
     const app = kind === "parcel" && appBooking ? appBooking : null;
     if (app) { disc.rate_cents = app.price_cents; disc.estimate_cents = app.price_cents; disc.custom_price = false; disc.app_booking = app.code; }
+    // A parcel is not a passenger trip: no accessibility surcharge (PTC licence, 2026-12-20) — the server removes it too.
+    if (kind === "parcel") { disc.estimate_cents = disc.rate_cents; disc.surcharge_cents = 0; }
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
       kind, email: email.trim(), rName: rName.trim(), rPhone: rPhone.trim(), rEmail: kind === "parcel" ? rEmail.trim() : "", intent: payIntent,
       dropLot, dropAddr: dropAddr.trim(), payer, appCode: app?.code });
