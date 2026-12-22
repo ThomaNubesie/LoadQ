@@ -53,8 +53,13 @@ export const QueueAPI = {
         return { ok: false, reason: "Your account is pending verification. An admin will review it shortly." };
       }
     }
-    if (!driver.full_name?.trim() || !driver.phone?.trim() || !driver.dob || !driver.sex) {
-      return { ok: false, reason: "Complete your profile (name, phone, date of birth, sex) before joining." };
+    // Name and phone only. dob and sex are collected at signup but are checked
+    // nowhere on the server, and requiring them here locked out 16 verified
+    // drivers whose records predate those fields — five of whom had worked in
+    // the last month and were getting on the line through the tablet instead
+    // (Vital Twizeyumukiza, 2026-12-22). They are not needed to join a queue.
+    if (!driver.full_name?.trim() || !driver.phone?.trim()) {
+      return { ok: false, reason: "Complete your profile (name and phone) before joining." };
     }
 
     const { data: activeVehicle } = await supabase
