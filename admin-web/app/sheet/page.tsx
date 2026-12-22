@@ -961,7 +961,15 @@ function AddRow({ line, nextPos, disabled, onAdded, onNew, onUrgence }: {
     // 2026-12-08: a driver marked « Parti » is refused for 8 hours (database) — show its reason as is.
     // The database's own reason (8-hour block, or not at the lot — 2026-12-09), in French.
     if (addErr) return onAdded(/^(Parti de ce lot|Le chauffeur doit être au lot)/.test(addErr.message ?? "") ? `${h.name} — ${addErr.message.split(" / ")[0]}` : err(), true);
-    if (!data?.ok) return onAdded(data?.error === "already_queued" ? `${h.name} est déjà en file.` : err(data?.error), true);
+    if (!data?.ok) {
+      if (data?.error === "already_queued") return onAdded(`${h.name} est déjà en file.`, true);
+      // loadq_list_add catches the database's refusal and returns it as { error: "rejected", detail } — say why.
+      const detail: string = data?.error === "rejected" ? (data?.detail ?? "") : "";
+      const raffle = detail.match(/^raffle_in_progress: the line opens at (\d{2}):(\d{2})/);
+      if (raffle) return onAdded(`Tirage en cours : la file ouvre à ${raffle[1]} h ${raffle[2]}.`, true);
+      if (/^(Parti de ce lot|Le chauffeur doit être au lot|Véhicule de plus de 10 ans)/.test(detail)) return onAdded(`${h.name} — ${detail.split(" / ")[0]}`, true);
+      return onAdded(err(data?.error), true);
+    }
     onAdded(`${h.name} ajouté au #${data.position}`);
   };
 
