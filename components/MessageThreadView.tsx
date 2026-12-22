@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../services/supabase";
-import { MessagesAPI, Message } from "../services/messages";
+import { MessagesAPI, Message, Channel } from "../services/messages";
 import { Colors } from "../constants/colors";
 
 type Props = {
   otherId:   string;
   otherName: string;
+  channel?:  Channel;   // 'support' (LoadQ Support / admin inbox) or 'personal' (default) — 2026-12-17
 };
 
-export default function MessageThreadView({ otherId, otherName }: Props) {
+export default function MessageThreadView({ otherId, otherName, channel = "personal" }: Props) {
   const insets = useSafeAreaInsets();
   const [me, setMe]         = useState<string | null>(null);
   const [msgs, setMsgs]     = useState<Message[]>([]);
@@ -26,20 +27,20 @@ export default function MessageThreadView({ otherId, otherName }: Props) {
   }, []);
 
   const load = useCallback(async () => {
-    const list = await MessagesAPI.getThreadWith(otherId);
+    const list = await MessagesAPI.getThreadWith(otherId, channel);
     setMsgs(list);
-    await MessagesAPI.markRead(otherId);
-  }, [otherId]);
+    await MessagesAPI.markRead(otherId, channel);
+  }, [otherId, channel]);
 
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
     const sub = MessagesAPI.subscribeToThread(otherId, async (m) => {
       setMsgs(prev => prev.some(p => p.id === m.id) ? prev : [...prev, m]);
-      if (me && m.recipient_id === me) await MessagesAPI.markRead(otherId);
-    });
+      if (me && m.recipient_id === me) await MessagesAPI.markRead(otherId, channel);
+    }, channel);
     return () => { sub.unsubscribe(); };
-  }, [otherId, me]);
+  }, [otherId, me, channel]);
 
   useEffect(() => {
     if (msgs.length) {
@@ -51,7 +52,7 @@ export default function MessageThreadView({ otherId, otherName }: Props) {
     const text = body.trim();
     if (!text || sending) return;
     setSend(true);
-    const { data, error } = await MessagesAPI.send(otherId, text);
+    const { data, error } = await MessagesAPI.send(otherId, text, channel);
     setSend(false);
     if (error) return;
     setBody("");

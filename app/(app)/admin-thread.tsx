@@ -8,7 +8,7 @@ import { ArrowLeft } from "lucide-react-native";
 
 export default function AdminThreadScreen() {
   const router = useRouter();
-  const { id, name } = useLocalSearchParams<{ id: string; role?: string; name?: string }>();
+  const { id, name, channel } = useLocalSearchParams<{ id: string; role?: string; name?: string; channel?: string }>();
   const displayName = name || "User";
 
   if (!id) {
@@ -33,7 +33,7 @@ export default function AdminThreadScreen() {
           <UserActionMenu userId={id} userName={displayName} />
         </View>
       </View>
-      <MessageThreadView otherId={id} otherName={displayName} />
+      <MessageThreadView otherId={id} otherName={displayName} channel={channel === "personal" ? "personal" : "support"} />
     </SafeAreaView>
   );
 }

@@ -1,5 +1,8 @@
 import { supabase } from "./supabase";
 
+// 2026-12-17: every message is on a channel — 'support' (LoadQ Support screens, admin inbox) or 'personal' (chat from
+// the queue, a loading list, a profile) — so the principal admin's support chats and his own stay apart.
+export type Channel = "support" | "personal";
 export interface Message {
   id:           string;
   sender_id:    string;
@@ -28,25 +31,26 @@ export const MessagesAPI = {
     return data?.id ?? null;
   },
 
-  async getThreadWith(otherId: string): Promise<Message[]> {
+  async getThreadWith(otherId: string, channel: Channel = "personal"): Promise<Message[]> {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return [];
     const { data } = await supabase
       .from("messages")
       .select("*")
       .or(`and(sender_id.eq.${user.id},recipient_id.eq.${otherId}),and(sender_id.eq.${otherId},recipient_id.eq.${user.id})`)
+      .eq("channel", channel)
       .order("created_at", { ascending: true });
     return (data ?? []) as Message[];
   },
 
-  async send(recipientId: string, body: string): Promise<{ data?: Message; error?: string }> {
+  async send(recipientId: string, body: string, channel: Channel = "personal"): Promise<{ data?: Message; error?: string }> {
     const trimmed = body.trim();
     if (!trimmed) return { error: "Empty message" };
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { error: "Not authenticated" };
     const { data, error } = await supabase
       .from("messages")
-      .insert({ sender_id: user.id, recipient_id: recipientId, body: trimmed })
+      .insert({ sender_id: user.id, recipient_id: recipientId, body: trimmed, channel })
       .select().single();
 
     // Best-effort push notification to the recipient. Don't fail the send
@@ -62,7 +66,7 @@ export const MessagesAPI = {
             recipient_id: recipientId,
             title:        senderName,
             body:         trimmed.length > 80 ? trimmed.slice(0, 77) + "…" : trimmed,
-            data:         { kind: "message", sender_id: user.id },
+            data:         { kind: "message", sender_id: user.id, channel },
           },
         });
       } catch { /* swallow */ }
@@ -71,13 +75,14 @@ export const MessagesAPI = {
     return { data: data as Message | undefined, error: error?.message };
   },
 
-  async markRead(otherId: string): Promise<void> {
+  async markRead(otherId: string, channel: Channel = "personal"): Promise<void> {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     await supabase.from("messages")
       .update({ read_at: new Date().toISOString() })
       .eq("recipient_id", user.id)
       .eq("sender_id", otherId)
+      .eq("channel", channel)
       .is("read_at", null);
   },
 
@@ -98,7 +103,7 @@ export const MessagesAPI = {
     if (!user) return out;
     const { data } = await supabase
       .from("messages").select("sender_id")
-      .eq("recipient_id", user.id).is("read_at", null);
+      .eq("recipient_id", user.id).eq("channel", "personal").is("read_at", null);
     for (const row of (data ?? []) as { sender_id: string }[]) {
       out.set(row.sender_id, (out.get(row.sender_id) ?? 0) + 1);
     }
@@ -109,13 +114,14 @@ export const MessagesAPI = {
   // is always one side of every message, so each "other_id" identifies the
   // user on the far end. We fetch all messages where admin is sender or
   // recipient, then collapse into per-user summaries client-side.
-  async listConversationsForAdmin(): Promise<ConversationSummary[]> {
+  async listConversationsForAdmin(channel: Channel = "support"): Promise<ConversationSummary[]> {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return [];
     const { data: msgs } = await supabase
       .from("messages")
       .select("id, sender_id, recipient_id, body, created_at, read_at")
       .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
+      .eq("channel", channel)
       .order("created_at", { ascending: false });
     if (!msgs?.length) return [];
 
@@ -160,14 +166,14 @@ export const MessagesAPI = {
     return summaries;
   },
 
-  subscribeToThread(otherId: string, callback: (m: Message) => void) {
+  subscribeToThread(otherId: string, callback: (m: Message) => void, msgChannel: Channel = "personal") {
     const channel = supabase
       .channel(`msg-${otherId}-${Date.now()}`)
       .on("postgres_changes",
         { event: "INSERT", schema: "public", table: "messages" },
         (payload) => {
-          const m = payload.new as Message;
-          if (m.sender_id === otherId || m.recipient_id === otherId) callback(m);
+          const m = payload.new as Message & { channel?: string };
+          if ((m.sender_id === otherId || m.recipient_id === otherId) && (m.channel ?? msgChannel) === msgChannel) callback(m);
         })
       .subscribe();
     return { unsubscribe: () => supabase.removeChannel(channel) };

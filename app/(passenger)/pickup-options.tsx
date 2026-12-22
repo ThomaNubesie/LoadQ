@@ -34,7 +34,7 @@ export default function PickupOptionsScreen() {
     {
       key: "door", icon: MapPinned, warm: true,
       title: t("optDoorTitle"), desc: t("optDoorDesc"), price: t("optDoorMeta"),
-      go: () => router.push("/(passenger)/pickup-scheduled" as any),
+      go: () => router.push("/(passenger)/ride" as any),   // Uber-style door-to-door (2026-12-20)
     },
   ];
 

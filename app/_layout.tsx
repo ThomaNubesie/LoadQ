@@ -189,8 +189,32 @@ export default function RootLayout() {
         if (data?.type === "doc_submitted") { router.push("/(app)/admin-docs" as never); return; }
         // A1: approve/reject/expiry notifies the driver → open their Verification screen.
         if (data?.type === "doc_review" || data?.type === "doc_expired") { router.push("/(app)/verification" as never); return; }
-        const pathname = data?.route ?? "/(app)/alerts";
-        router.push((data?.alertRef ? { pathname, params: { focus: String(data.alertRef) } } : pathname) as never);
+        // 2026-12-17: a personal message opens that conversation (messages now have a support / personal channel)
+        const m = data as { kind?: string; channel?: string; sender_id?: string } | undefined;
+        if (m?.kind === "message" && m.channel === "personal" && m.sender_id) {
+          router.push({ pathname: "/(app)/thread", params: { id: String(m.sender_id) } } as never); return;
+        }
+        // 2026-12-20 (Thomas: "each notification should have a route, excluding regular alerts"):
+        // every kind of notification opens its own screen; only plain alerts fall through to Alerts.
+        const d = (data ?? {}) as Record<string, any>;
+        if (!d.route) {
+          const typ = String(d.type ?? d.kind ?? d.screen ?? "");
+          if (typ === "new_review") { router.push({ pathname: "/(app)/profile", params: { focus: "reviews" } } as never); return; }
+          if (typ === "doc_rejected" || typ === "doc_expiring") { router.push("/(app)/verification" as never); return; }
+          if (typ === "raffle") { router.push("/(app)/raffle" as never); return; }
+          if (typ === "too_far" || typ === "join_offer") { router.push("/(app)/queue" as never); return; }
+          if (typ === "message") {
+            // support / admin message: the driver's or the passenger's inbox
+            supabase.auth.getUser().then(async ({ data: u }) => {
+              const uid = u.user?.id;
+              const { data: drv } = uid ? await supabase.from("drivers").select("id").eq("id", uid).maybeSingle() : { data: null };
+              router.push((drv ? "/(app)/messages" : "/(passenger)/messages") as never);
+            }).catch(() => {});
+            return;
+          }
+        }
+        const pathname = d.route ?? "/(app)/alerts";
+        router.push((d.alertRef ? { pathname, params: { focus: String(d.alertRef) } } : pathname) as never);
       } catch { /* not signed in / bad route */ }
     };
     safe(() => {

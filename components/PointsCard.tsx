@@ -40,9 +40,10 @@ export function PointsPill() {
   if (!p) return null;
   return (
     <TouchableOpacity onPress={() => router.push("/(passenger)/points" as any)} activeOpacity={0.8} hitSlop={6}
-      style={{ flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1.5, borderColor: ACC, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5, marginRight: 8 }}>
-      <Text style={{ color: ACC, fontSize: 13, fontWeight: "900" }}>★ {fmt(p.balance, lang === "fr")}</Text>
-      <Text style={{ color: Colors.t2, fontSize: 11, fontWeight: "700" }}>pts</Text>
+      // Black pill, white text (Thomas, 2026-12-20) — reads on the map and on every theme.
+      style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#15171C", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", borderRadius: 20, paddingHorizontal: 11, paddingVertical: 6, marginRight: 8 }}>
+      <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "900" }}>★ {fmt(p.balance, lang === "fr")}</Text>
+      <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700", opacity: 0.85 }}>pts</Text>
     </TouchableOpacity>
   );
 }

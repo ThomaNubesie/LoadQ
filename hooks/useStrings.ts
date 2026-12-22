@@ -17,6 +17,8 @@ export async function initLang(): Promise<void> {
 export async function setLang(lang: Lang): Promise<void> {
   _lang = lang;
   try { await AsyncStorage.setItem("userLang", lang); } catch { /* ignore */ }
+  // the home-screen icon follows the language (CHAUFFEUR ↔ DRIVER, PASSAGER ↔ PASSENGER) — 2026-12-18
+  import("../services/appIcon").then((m) => m.syncAppIcon()).catch(() => {});
   _listeners.forEach(fn => fn());
   // Best-effort, FIRE-AND-FORGET: persist a passenger's language to
   // passengers.locale. Never await this — navigation must not block on the

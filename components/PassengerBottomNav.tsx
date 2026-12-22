@@ -1,16 +1,16 @@
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { useRouter, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LayoutGrid, Ticket, Bell, User } from "lucide-react-native";
+import { Ticket, Bell, User, Home } from "lucide-react-native";
 import { Colors } from "../constants/colors";
 import { useStrings } from "../hooks/useStrings";
 import ActiveTripBanner from "./ActiveTripBanner";
 
-// Passenger tab bar (v1.2): Board · My trip · Alerts · Profile.
+// Passenger tab bar: Home (Uber-style, 2026-12-20) · My trip · Alerts · Profile. The board is reached from Home → "Seat at a lot".
 // Replaces the old Board · Zones · History · Me nav; "Board" is now the live
 // reservation board (app/(passenger)/board.tsx), not the drivers-available page.
 const TABS = [
-  { labelKey: "navBoard",   route: "/(passenger)/board",   match: "/board",   Icon: LayoutGrid },
+  { labelKey: "navHome",    route: "/(passenger)/home",    match: "/home",    Icon: Home },
   { labelKey: "navMyTrip",  route: "/(passenger)/my-trip", match: "/my-trip", Icon: Ticket },
   { labelKey: "navAlerts",  route: "/(passenger)/alerts",  match: "/alerts",  Icon: Bell },
   { labelKey: "navProfile", route: "/(passenger)/profile", match: "/profile", Icon: User },

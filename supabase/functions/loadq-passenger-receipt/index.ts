@@ -38,6 +38,64 @@ function role(req) {
     return null;
   }
 }
+// ── Estimated delivery of a parcel (Thomas, 2026-12-17): departure + drive lot → Berri + drive Berri → delivery point
+// + 45 min. Berri is the Montréal hub; for any other destination it is departure + drive lot → delivery point + 45 min.
+// Computed once (Google Routes, no traffic), kept on the seat (loadq_seats.parcel_eta) so the card shows the same time.
+const GKEY = Deno.env.get("GOOGLE_MAPS_KEY") ?? "";
+const BERRI = { lat: 45.515073, lng: -73.559512 };
+type LL = { lat: number; lng: number };
+async function geocode(address: string): Promise<LL | null> {
+  if (!GKEY || !address.trim()) return null;
+  const d = await (await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&region=ca&key=${GKEY}`)).json();
+  if (d.status !== "OK" || !d.results?.length) return null;
+  const l = d.results[0].geometry.location; return { lat: l.lat, lng: l.lng };
+}
+async function driveMinutes(o: LL, d: LL): Promise<number | null> {
+  if (!GKEY) return null;
+  const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", { method: "POST",
+    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": GKEY, "X-Goog-FieldMask": "routes.duration" },
+    body: JSON.stringify({ origin: { location: { latLng: { latitude: o.lat, longitude: o.lng } } },
+      destination: { location: { latLng: { latitude: d.lat, longitude: d.lng } } }, travelMode: "DRIVE" }) });
+  const j = await r.json().catch(() => null);
+  const s = j?.routes?.[0]?.duration; return s ? Math.round(parseInt(String(s), 10) / 60) : null;
+}
+// "Namur" alone geocodes to the town of Namur (QC): anchor a bare place to the destination city ("Namur, Montréal, QC").
+const CITY: Record<string, string> = { montreal: "Montréal", ottawa: "Ottawa", quebec: "Québec", gatineau: "Gatineau" };
+const withCity = (a: string, dest: string | null) => {
+  const c = CITY[dest ?? ""]; if (!a.trim() || !c) return a;
+  return new RegExp(c.normalize("NFD").replace(/[\u0300-\u036f]/g, ""), "i").test(a.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) ? a : `${a}, ${c}, QC`;
+};
+async function parcelEta(db: any, seatId: string, departedAt: string): Promise<string | null> {
+  try {
+    const { data: s } = await db.from("loadq_seats").select("zone_id, destination, parcel_dropoff_zone, parcel_dropoff_address, dropoff_note, parcel_eta").eq("id", seatId).single();
+    if (!s) return null;
+    if (s.parcel_eta) return s.parcel_eta;
+    const zone = async (id: string | null) => {
+      if (!id) return null;
+      const { data: z } = await db.from("zones").select("latitude, longitude").eq("id", id).single();
+      return z?.latitude != null ? { lat: Number(z.latitude), lng: Number(z.longitude) } : null;
+    };
+    const origin = await zone(s.zone_id); if (!origin) return null;
+    const drop = s.parcel_dropoff_zone && !s.dropoff_note && !s.parcel_dropoff_address ? await zone(s.parcel_dropoff_zone)
+      : await geocode(withCity(String(s.dropoff_note || s.parcel_dropoff_address || ""), s.destination)) ?? await zone(s.parcel_dropoff_zone);
+    let mins: number | null;
+    if (s.destination === "montreal") {
+      const a = await driveMinutes(origin, BERRI); if (a == null) return null;
+      const b = drop ? await driveMinutes(BERRI, drop) : 0; if (b == null) return null;
+      mins = a + b;
+    } else {
+      if (!drop) return null;
+      mins = await driveMinutes(origin, drop);
+    }
+    if (mins == null) return null;
+    const eta = new Date(new Date(departedAt).getTime() + (mins + 45) * 60000).toISOString();
+    await db.from("loadq_seats").update({ parcel_eta: eta }).eq("id", seatId);
+    return eta;
+  } catch { return null; }
+}
+const etaFr = (iso: string) => "vers " + new Date(iso).toLocaleString("fr-CA", { timeZone: "America/Toronto", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(/(\d{1,2}):(\d{2})/, "$1 h $2");
+const etaEn = (iso: string) => "around " + new Date(iso).toLocaleString("en-CA", { timeZone: "America/Toronto", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
 Deno.serve(async (req)=>{
   if (role(req) !== "service_role") return new Response(JSON.stringify({
     error: "unauthorized"
@@ -54,6 +112,27 @@ Deno.serve(async (req)=>{
   });
   try {
     const b = await req.json().catch(()=>({}));
+    // Read-only check (2026-12-18): what Twilio sent to a number on a day — to confirm a text went out.
+    if (b.twilio_check && b.day) {
+      const sid = Deno.env.get("KOLIS_TWILIO_SID"), tok = Deno.env.get("KOLIS_TWILIO_TOKEN");
+      const q = new URLSearchParams({ To: "+1" + String(b.twilio_check).replace(/\D/g, "").slice(-10), DateSent: String(b.day), PageSize: "20" });
+      const tw = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json?${q}`, { headers: { Authorization: "Basic " + btoa(`${sid}:${tok}`) } });
+      const j = await tw.json().catch(() => ({}));
+      return new Response(JSON.stringify({ ok: tw.ok, messages: (j.messages ?? []).map((m: any) => ({ at: m.date_sent, status: m.status,
+        media: m.num_media, error: m.error_code, start: String(m.body ?? "").slice(0, 70) })) }), { headers: { "Content-Type": "application/json" } });
+    }
+    // Test only (2026-12-17): compute a parcel's estimated delivery without sending anything; nothing is stored.
+    if (b.eta_test && b.departed_at) {
+      const { data: before } = await db.from("loadq_seats").select("parcel_eta").eq("id", b.eta_test).single();
+      const eta = await parcelEta(db, String(b.eta_test), String(b.departed_at));
+      if (!before?.parcel_eta) await db.from("loadq_seats").update({ parcel_eta: null }).eq("id", b.eta_test);
+      return new Response(JSON.stringify({ ok: true, eta, fr: eta ? etaFr(eta) : null, en: eta ? etaEn(eta) : null }), { headers: { "Content-Type": "application/json" } });
+    }
+    // 2026-12-17: every parcel gets its estimated delivery at departure (the driver app shows it), paid or not.
+    if (!b.eta_test) {
+      const { data: etaDue } = await db.rpc("loadq_parcels_eta_due");
+      for (const x of (etaDue ?? []) as any[]) await parcelEta(db, x.seat_id, x.departed_at);
+    }
     let due;
     if (b.seat_id) {
       // A named seat is an explicit instruction, so the stamp does not gate it. This is how a
@@ -139,10 +218,14 @@ Deno.serve(async (req)=>{
       // A parcel is not a trip: it names both parties and where it is handed over, and
       // nobody "travelled" (2026-12-13).
       const isParcel = r.kind_seat === "parcel";
+      const eta = isParcel && r.departed_at ? await parcelEta(db, r.seat_id, r.departed_at) : null;
       const parcelLines = isParcel ? [
         `Expéditeur / Sender : ${r.name ?? "—"}`,
         `Destinataire / Recipient : ${r.recipient_name ?? "—"}`,
-        r.dropoff_note ? `Remise / Drop-off : ${r.dropoff_note}` : ""
+        // 2026-12-17 (Thomas): where it left from and where it is delivered
+        `Départ / From : ${place(r.zone)}, ${city(r.zone)}`,
+        `Livraison / Delivery : ${r.dropoff_note ?? (r.destination ?? "").replace(/\b\w/g, (m)=>m.toUpperCase())}`,
+        eta ? `Livraison estimée : ${etaFr(eta)}\nEstimated delivery: ${etaEn(eta)}` : ""
       ].filter(Boolean).join("\n") + "\n" : "";
       const sms = `LoadQ — ${isParcel ? "reçu de colis / parcel receipt" : "reçu / receipt"}
 
@@ -241,6 +324,10 @@ support@loadq.ca`;
               error: String(e?.message ?? e)
             };
           }
+          // 2026-12-18: the recipient's copy is logged too (it was sent but never recorded)
+          await db.from("loadq_sms_log").insert({ kind: "receipt_recipient", to_digits: rcpt, reference: r.reference,
+            sid: rec.sms_recipient?.sid ?? null, ok: !!rec.sms_recipient?.ok, mms: withMedia,
+            error: rec.sms_recipient?.ok ? null : rec.sms_recipient?.error ?? null }).then(()=>{}, ()=>{});
         }
         // log every text (2026-11-29)
         await db.from("loadq_sms_log").insert({
@@ -267,7 +354,9 @@ support@loadq.ca`;
 ${isParcel /* 2026-12-13: a parcel email names both parties and the drop-off, not a seat */
   ? `<tr><td style="color:#6B7280;padding:4px 0">Expéditeur / Sender</td><td align="right">${esc(r.name ?? "—")}</td></tr>
 <tr><td style="color:#6B7280;padding:4px 0">Destinataire / Recipient</td><td align="right">${esc(r.recipient_name ?? "—")}</td></tr>
-${r.dropoff_note ? `<tr><td style="color:#6B7280;padding:4px 0">Remise / Drop-off</td><td align="right">${esc(r.dropoff_note)}</td></tr>` : ""}`
+<tr><td style="color:#6B7280;padding:4px 0">Départ / From</td><td align="right">${esc(`${place(r.zone)}, ${city(r.zone)}`)}</td></tr>
+<tr><td style="color:#6B7280;padding:4px 0">Livraison / Delivery</td><td align="right">${esc(r.dropoff_note ?? (r.destination ?? "").replace(/\b\w/g, (m)=>m.toUpperCase()))}</td></tr>
+${eta ? `<tr><td style="color:#6B7280;padding:4px 0">Livraison estimée / Estimated delivery</td><td align="right">${esc(etaFr(eta))}<br><span style="color:#6B7280">${esc(etaEn(eta))}</span></td></tr>` : ""}`
   : `<tr><td style="color:#6B7280;padding:4px 0">Place / Seat</td><td align="right">${esc(seatsFr.replace(/^Places? /, ""))}</td></tr>`}
 <tr><td style="color:#6B7280;padding:4px 0">Chauffeur / Driver</td><td align="right">${esc(r.driver)}</td></tr>
 ${car ? `<tr><td style="color:#6B7280;padding:4px 0">Véhicule / Vehicle</td><td align="right">${esc(car)}</td></tr>` : ""}

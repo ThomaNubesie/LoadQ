@@ -480,6 +480,22 @@ export default function QueueScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeZone?.id, swapKey]);
 
+  // Today's partis / absents / supprimés per line, shown under the live list like the tablet (2026-12-20).
+  type Removed = { kind: "parti" | "absent" | "supprime"; driver_id: string; driver_name: string; from_pos: number | null; at: string };
+  const [removedByDest, setRemovedByDest] = useState<Record<string, Removed[]>>({});
+  const endedKey = entries.filter(e => e.status === "ended").map(e => e.id).join(",") + "|" + entries.length;
+  useEffect(() => {
+    if (!activeZone?.id) return;
+    const dests = [...new Set(entries.map(e => (e as any).destination_region).filter(Boolean))] as string[];
+    Promise.all(dests.map(d => supabase.rpc("loadq_list_removed_today", { p_zone: activeZone.id, p_dest: d }).then(r => [d, r.data] as const)))
+      .then(res => {
+        const m: Record<string, Removed[]> = {};
+        for (const [d, data] of res) if (Array.isArray(data)) m[d] = data as Removed[];
+        setRemovedByDest(m);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeZone?.id, endedKey]);
+
   // Track my entry
   useEffect(() => {
     if (myId && entries.length > 0) {
@@ -505,7 +521,8 @@ export default function QueueScreen() {
 
   // Group entries by destination_region, sort each group by status priority + position.
   const STATUS_RANK: Record<string, number> = { loading: 0, called_back: 1, waiting: 2, penalised: 3 };
-  const entriesByDest = entries.reduce<Record<string, QueueEntry[]>>((acc, e) => {
+  // Parti / absent cars leave the live list (they are listed underneath) — 2026-12-20
+  const entriesByDest = entries.filter(e => e.status !== "ended").reduce<Record<string, QueueEntry[]>>((acc, e) => {
     const key = e.destination_region || "_unknown";
     (acc[key] ??= []).push(e);
     return acc;
@@ -570,6 +587,8 @@ export default function QueueScreen() {
       .map(x => x.position).sort((a, b) => a - b);
     return `U${us.indexOf(e.position) + 1}`;
   };
+  const isUrg = (e: QueueEntry) => !!(e as any).urgence_id && e.position <= 0;
+  const rankOf = (e: QueueEntry) => isUrg(e) ? 0 : e.status === "loading" ? 1 : 2;
   const renderEntry = (entry: QueueEntry, idx: number) => {
     const vehicle  = entry.vehicle;
     const totalSeats = vehicle?.seats || 4;
@@ -624,9 +643,9 @@ export default function QueueScreen() {
           activeOpacity={isExpandable || isMe ? 0.8 : 1}
         >
           <View style={[s.pos, {
-            backgroundColor: idx === 0 ? Colors.yellow : idx === 1 ? "#6B7280" : idx === 2 ? "#92400E" : Colors.card
+            backgroundColor: isUrg(entry) ? URGENCE : idx === 0 ? Colors.yellow : idx === 1 ? "#6B7280" : idx === 2 ? "#92400E" : Colors.card
           }]}>
-            <Text style={[s.posText, { color: idx < 3 ? "#000" : Colors.t2 }]}>{posLabel(entry)}</Text>
+            <Text style={[s.posText, { color: isUrg(entry) ? "#fff" : idx < 3 ? "#000" : Colors.t2 }]}>{posLabel(entry)}</Text>
           </View>
           <TouchableOpacity
             onPress={(e) => { e.stopPropagation?.(); setPreviewEntry(entry); }}
@@ -656,6 +675,13 @@ export default function QueueScreen() {
                   <Siren size={11} color="#fff" strokeWidth={2.4} />
                   <Text style={s.urgenceBadgeText}>{t.urgenceBadge}</Text>
                 </View>
+              ) : null}
+              {entry.urgence_id && !isEnded && (entry as any).urgence_hold ? (
+                <View style={s.holdBadge}><Text style={s.holdBadgeText}>{lang === "fr" ? "EN ATTENTE" : "ON HOLD"}</Text></View>
+              ) : entry.urgence_id && !isEnded && (entry as any).urgence_start_at && new Date((entry as any).urgence_start_at).getTime() > Date.now() ? (
+                <View style={s.holdBadge}><Text style={s.holdBadgeText}>
+                  {(lang === "fr" ? "DÉBUT " : "STARTS ") + new Date((entry as any).urgence_start_at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ")}
+                </Text></View>
               ) : null}
             </View>
             <Text style={s.vehicleName}>{vehicle ? `${vehicle.year ? vehicle.year + " " : ""}${vehicle.make} ${vehicle.model}${vehicle.color ? " · " + vehicle.color : ""}` : t.vehicleFallback}</Text>
@@ -1052,8 +1078,9 @@ export default function QueueScreen() {
                     )}
                   </View>
                 </View>
-                {/* the loading car first, then U1, U2…, then 1, 2… (2026-12-12) */}
-                {[...list].sort((a, b) => (a.status === "loading" ? -1 : 0) - (b.status === "loading" ? -1 : 0) || a.position - b.position).map((e, i) => renderEntry(e, i))}
+                {/* U1, U2… first (2026-12-20, as on the tablet), then the loading car, then 1, 2… */}
+                {[...list].sort((a, b) => rankOf(a) - rankOf(b) || a.position - b.position).map((e, i) => renderEntry(e, i))}
+                <RemovedLists list={removedByDest[destKey] ?? []} fr={lang === "fr"} />
               </View>
             );
           })
@@ -1491,6 +1518,8 @@ const s = StyleSheet.create({
   // Urgence — the tablet's badge, rebuilt to the app's scale
   urgenceBadge:       { flexDirection:"row", alignItems:"center", gap:3, backgroundColor:URGENCE,
                         borderRadius:5, paddingHorizontal:5, paddingVertical:2 },
+  holdBadge:          { backgroundColor:"#FBF2DF", borderRadius:5, paddingHorizontal:5, paddingVertical:1 },
+  holdBadgeText:      { fontSize:8.5, fontWeight:"800", color:"#8A5A00", letterSpacing:0.2 },
   urgenceBadgeText:   { fontSize:8.5, fontWeight:"800", color:"#fff", letterSpacing:0.2 },
   urgenceChip:        { flexDirection:"row", alignItems:"center", gap:4, alignSelf:"flex-start",
                         backgroundColor:URGENCE+"18", borderRadius:7, paddingHorizontal:7,
@@ -1582,3 +1611,28 @@ const s = StyleSheet.create({
   adminChipActive:    { borderColor:Colors.accent, backgroundColor:Colors.accent+"15" },
   adminChipText:      { color:Colors.t2, fontSize:13, fontWeight:"600" },
 });
+
+// Partis / Absents / Supprimés today, under each line's live list (2026-12-20, same as the tablet).
+function RemovedLists({ list, fr }: { list: { kind: "parti" | "absent" | "supprime"; driver_id: string; driver_name: string; from_pos: number | null; at: string }[]; fr: boolean }) {
+  if (!list.length) return null;
+  const groups: [string, string][] = [["parti", fr ? "PARTIS AUJOURD'HUI" : "LEFT TODAY"], ["absent", fr ? "ABSENTS" : "ABSENT"], ["supprime", fr ? "SUPPRIMÉS" : "REMOVED"]];
+  return (
+    <View style={{ marginTop: 6 }}>
+      {groups.map(([k, label]) => {
+        const rows = list.filter(r => r.kind === k);
+        if (!rows.length) return null;
+        return (
+          <View key={k} style={{ marginTop: 8 }}>
+            <Text style={{ color: Colors.t3, fontSize: 10.5, fontWeight: "800", letterSpacing: 0.8, marginBottom: 4 }}>{label} · {rows.length}</Text>
+            {rows.map(r => (
+              <View key={k + r.driver_id} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, borderTopWidth: 1, borderTopColor: Colors.border, opacity: 0.8 }}>
+                <Text style={{ color: Colors.t1, fontSize: 13, fontWeight: "700", flex: 1 }} numberOfLines={1}>{r.driver_name}{r.from_pos != null ? `  ·  #${r.from_pos}` : ""}</Text>
+                <Text style={{ color: Colors.t3, fontSize: 12 }}>{new Date(r.at).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ")}</Text>
+              </View>
+            ))}
+          </View>
+        );
+      })}
+    </View>
+  );
+}

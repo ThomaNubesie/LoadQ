@@ -25,12 +25,14 @@ export default function AdminInboxScreen() {
   const [items, setItems]       = useState<ConversationSummary[]>([]);
   const [loading, setLoading]   = useState(true);
   const [refreshing, setRefresh] = useState(false);
+  // 2026-12-17 (Thomas): « Admin » = LoadQ Support conversations, « Personnel » = his own chats with drivers/passengers
+  const [tab, setTab] = useState<"support" | "personal">("support");
 
   const load = useCallback(async () => {
-    const data = await MessagesAPI.listConversationsForAdmin();
+    const data = await MessagesAPI.listConversationsForAdmin(tab);
     setItems(data);
     setLoading(false);
-  }, []);
+  }, [tab]);
 
   useEffect(() => { load(); }, [load]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -47,8 +49,16 @@ export default function AdminInboxScreen() {
         <TouchableOpacity onPress={() => router.replace("/(app)/profile")}>
           <ArrowLeft size={20} color={Colors.t2} strokeWidth={2} />
         </TouchableOpacity>
-        <Text style={s.title}>Admin · Inbox</Text>
+        <Text style={s.title}>Messages</Text>
         <View style={{ width: 24 }} />
+      </View>
+      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10 }}>
+        {(["support", "personal"] as const).map((k) => (
+          <TouchableOpacity key={k} onPress={() => { setLoading(true); setItems([]); setTab(k); }}
+            style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: "center", borderWidth: 1.5,
+              borderColor: tab === k ? Colors.accent : Colors.border, backgroundColor: tab === k ? Colors.accent : "transparent" }}>
+            <Text style={{ fontWeight: "800", color: tab === k ? Colors.accentText : Colors.t2 }}>{k === "support" ? "Admin · Support" : "Personnel · Personal"}</Text>
+          </TouchableOpacity>))}
       </View>
 
       <FlatList
@@ -61,7 +71,7 @@ export default function AdminInboxScreen() {
           <TouchableOpacity
             style={s.row}
             activeOpacity={0.85}
-            onPress={() => router.push({ pathname: "/(app)/admin-thread" as any, params: { id: item.other_id, role: item.other_role, name: item.other_name } })}
+            onPress={() => router.push({ pathname: "/(app)/admin-thread" as any, params: { id: item.other_id, role: item.other_role, name: item.other_name, channel: tab } })}
           >
             {item.other_avatar
               ? <Image source={{ uri: item.other_avatar }} style={s.avatar} />

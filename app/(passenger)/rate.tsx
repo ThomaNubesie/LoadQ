@@ -40,7 +40,7 @@ export default function RateScreen() {
     const res = await ReviewsAPI.submit(tripId, "board", stars, [...tags], note.trim() || null);
     setSubmitting(false);
     if (res.error || !res.ok) { setErr(res.error || "—"); return; }
-    Alert.alert(t("ratingThanks"), undefined, [{ text: "OK", onPress: () => router.replace("/(passenger)/board" as any) }]);
+    Alert.alert(t("ratingThanks"), undefined, [{ text: "OK", onPress: () => router.replace("/(passenger)/home" as any) }]);
   }
 
   return (

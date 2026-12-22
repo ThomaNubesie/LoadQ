@@ -39,7 +39,7 @@ export default function PassengerMessagesScreen() {
         ? <Text style={s.empty}>{t.loading}</Text>
         : !adminId
           ? <Text style={s.empty}>{t.supportUnavailable}</Text>
-          : <MessageThreadView otherId={adminId} otherName={t.loadqSupport} />}
+          : <MessageThreadView otherId={adminId} otherName={t.loadqSupport} channel="support" />}
     </SafeAreaView>
   );
 }
