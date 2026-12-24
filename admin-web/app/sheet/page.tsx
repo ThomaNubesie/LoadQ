@@ -36,6 +36,7 @@ import { FindCustomer } from "@/components/FindCustomer";
 import { ReviewsPage } from "@/components/Reviews";
 import { LoadingStats } from "@/components/LoadingStats";
 import { Wordmark, ConcordFooter, BRAND_AZURE } from "@/components/Brand";
+import InteracCentral from "@/components/InteracCentral";
 import { RafflePanel, useRaffleAdmin } from "@/components/RafflePanel";
 import {
   Search, X, ArrowLeftRight, ArrowUpDown, Undo2, LogOut, RefreshCw, KeyRound,
@@ -195,6 +196,13 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
   const [receipt, setReceipt] = useState<{ r: any; entry: string } | null>(null);
   const [canGrant, setCanGrant] = useState(false);              // may grant an urgence
   const [urgFor, setUrgFor] = useState<UrgTarget | null>(null);   // driver the urgence dialog is open for
+  // 2026-12-24 (Thomas): the central Interac switch lives on the sheet (lead only) — green dot = central ON.
+  const [interacOpen, setInteracOpen] = useState(false);
+  const [interacOn, setInteracOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!raffle.l?.is_lead) return;
+    supabase.rpc("loadq_interac_central_get").then(({ data }) => { if (data?.ok) setInteracOn(!!data.on); });
+  }, [raffle.l?.is_lead]);
   // Hooks must stay above every early return (a hook placed lower crashed the page — 2026-12-20).
   const [startFor, setStartFor] = useState<Row | null>(null);    // urgence whose start (now / time / hold) is being set
 
@@ -490,6 +498,15 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
       <div style={{ maxWidth: 1000, margin: "0 auto", background: C.sheet, borderRadius: 14, overflow: "hidden", boxShadow: "0 8px 30px rgba(0,0,0,.10)" }}>
 
         {raffleOpen && <RafflePanel onClose={() => { setRaffleOpen(false); raffle.load(); }} />}
+        {interacOpen && (
+          <div onClick={() => setInteracOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "70px 14px" }}>
+            <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, padding: 16, width: "min(560px, 100%)", boxShadow: "0 12px 40px rgba(0,0,0,.3)" }}>
+              <InteracCentral onChange={(on) => setInteracOn(on)} />
+              <div style={{ textAlign: "right" }}>
+                <button onClick={() => setInteracOpen(false)} style={{ border: 0, background: "#EEF0F3", color: "#15171C", borderRadius: 9, padding: "9px 16px", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>Fermer</button>
+              </div>
+            </div>
+          </div>)}
         <div style={{ background: C.band, color: C.bandInk, padding: "13px 18px", display: "flex", alignItems: "center", gap: 13, flexWrap: "wrap" }}>
           <Wordmark on={C.band} size={21} />
           {/* The incident register is the other thing the writer needs at the
@@ -516,6 +533,12 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
             <span onClick={() => setPeopleOpen(true)} title="Qui a travaillé tel jour — équipe et chauffeurs"
               style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
               <UserRound size={14} /> Équipe
+            </span>)}
+          {raffle.l?.is_lead && (
+            <span onClick={() => setInteracOpen(true)} title="Compte Interac central — activer / désactiver"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
+              <span style={{ width: 9, height: 9, borderRadius: 5, background: interacOn ? "#12A150" : "#8A909C" }} />
+              Interac{interacOn ? " · central" : interacOn === false ? " · chauffeur" : ""}
             </span>)}
           {/* Loading-time analysis (admins) — up here with the other registers (2026-12-07). */}
           {me?.is_admin && line && (
