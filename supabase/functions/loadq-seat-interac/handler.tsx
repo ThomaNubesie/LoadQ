@@ -39,9 +39,15 @@ type Seat = { seat_id: string; seat_no: number; seat_nos?: number[]; status: str
   phone: string | null; driver: string | null; driver_phone?: string | null; pay_intent?: string | null; make: string | null; model: string | null; color: string | null; plate: string | null;
   origin: string; destination: string;
   // 2026-12-05: for the time being the passenger pays the DRIVER (their preference: email, phone or both)
+  tax_cents?: number | null; surcharge_cents?: number | null;   // breakdown (2026-12-24)
   pay_to_driver?: boolean; pay_to?: { pref: string | null; email: string | null; phone: string | null } | null;
   // parcels (2026-12-10): recipient + who pays
   kind?: string | null; recipient_name?: string | null; recipient_phone?: string | null; parcel_payer?: "sender" | "recipient" | "split" | null };
+// 2026-12-24 (Thomas: "in the text a break down should be shown"): rate + HST 13 % (+ accessibility surcharge).
+const bdFr = (s: Seat) => { const tx = s.tax_cents ?? 0, su = s.surcharge_cents ?? 0; if (!tx && !su) return "";
+  return ` (tarif ${fr$(s.fare_cents - tx - su)}${tx ? ` + TVH 13 % ${fr$(tx)}` : ""}${su ? ` + supplément d'accessibilité ${fr$(su)}` : ""})`; };
+const bdEn = (s: Seat) => { const tx = s.tax_cents ?? 0, su = s.surcharge_cents ?? 0; if (!tx && !su) return "";
+  return ` (rate ${en$(s.fare_cents - tx - su)}${tx ? ` + HST 13% ${en$(tx)}` : ""}${su ? ` + accessibility surcharge ${en$(su)}` : ""})`; };
 const fmtPh = (p?: string | null) => { const d = (p ?? "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : (p ?? ""); };
 // where to send: the driver's address(es), or LoadQ's
 const dests = (s: Seat): string[] => s.pay_to_driver ? [s.pay_to?.email, s.pay_to?.phone ? fmtPh(s.pay_to.phone) : null].filter(Boolean) as string[] : [INTERAC_TO];
@@ -139,12 +145,12 @@ function textCash(s: Seat) {
   const car = `${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}`;
   const carE = `${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}`;
   const fr = `Bonjour${name ? " " + name : ""}, ici LoadQ. ` +
-    (many(s) ? `Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total, `
-             : `Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}, `) +
+    (many(s) ? `Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total${bdFr(s)}, `
+             : `Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}${bdFr(s)}, `) +
     `à payer comptant à votre chauffeur${drv ? " " + drv : ""}. Réf. ${s.reference}. Ce message est votre reçu.`;
   const en = `Hi${name ? " " + name : ""}, this is LoadQ. ` +
-    (many(s) ? `Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total, `
-             : `Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}, `) +
+    (many(s) ? `Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total${bdEn(s)}, `
+             : `Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}${bdEn(s)}, `) +
     `to pay in cash to your driver${drv ? " " + drv : ""}. Ref. ${s.reference}. This message is your receipt.`;
   return `${fr}\n\n${en}`;
 }
@@ -157,17 +163,17 @@ function textFor(s: Seat) {
   const carE = `${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}`;
   const n = nos(s).length;
   const fr = many(s)
-    ? `Bonjour${name ? " " + name : ""}, ici LoadQ. Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total. ` +
+    ? `Bonjour${name ? " " + name : ""}, ici LoadQ. Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total${bdFr(s)}. ` +
       `Pour les payer, envoyez un virement Interac de ${fr$(s.fare_cents)} à ${INTERAC_TO} avec la référence ${s.reference} dans le message. ` +
       `Vos places sont confirmées dès que le virement arrive.`
-    : `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}. ` +
+    : `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}${bdFr(s)}. ` +
       `Pour la payer, envoyez un virement Interac de ${fr$(s.fare_cents)} à ${INTERAC_TO} avec la référence ${s.reference} dans le message. ` +
       `Votre place est confirmée dès que le virement arrive.`;
   const en = many(s)
-    ? `Hi${name ? " " + name : ""}, this is LoadQ. Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total. ` +
+    ? `Hi${name ? " " + name : ""}, this is LoadQ. Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total${bdEn(s)}. ` +
       `To pay, send an Interac e-Transfer of ${en$(s.fare_cents)} to ${INTERAC_TO} with the reference ${s.reference} in the message. ` +
       `Your seats are confirmed as soon as the transfer arrives.`
-    : `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}. ` +
+    : `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}${bdEn(s)}. ` +
       `To pay, send an Interac e-Transfer of ${en$(s.fare_cents)} to ${INTERAC_TO} with the reference ${s.reference} in the message. ` +
       `Your seat is confirmed as soon as the transfer arrives.`;
   return `${fr}\n\n${en}`;
@@ -179,13 +185,13 @@ function textDriver(s: Seat) {
   const car = `${carFr(s)}${s.plate ? ` (${s.plate})` : ""}${drv ? ` de ${drv}` : ""}`;
   const carE = `${drv ? drv + "'s " : "the "}${carEn(s)}${s.plate ? ` (${s.plate})` : ""}`;
   const fr = (many(s)
-      ? `Bonjour${name ? " " + name : ""}, ici LoadQ. Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total. Pour les payer, `
-      : `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}. Pour la payer, `) +
+      ? `Bonjour${name ? " " + name : ""}, ici LoadQ. Vos ${n} places (n° ${nos(s).join(", ")}) dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)} au total${bdFr(s)}. Pour les payer, `
+      : `Bonjour${name ? " " + name : ""}, ici LoadQ. Votre place n° ${s.seat_no} dans la ${car}, ${s.origin} → ${s.destination} : ${fr$(s.fare_cents)}${bdFr(s)}. Pour la payer, `) +
     `envoyez un virement Interac de ${fr$(s.fare_cents)} directement à votre chauffeur${drv ? " " + drv : ""}, à ${destFr(s)}. Si possible, écrivez ${s.reference} dans le message. ` +
     (many(s) ? "Vos places sont confirmées dès que votre chauffeur confirme la réception." : "Votre place est confirmée dès que votre chauffeur confirme la réception.");
   const en = (many(s)
-      ? `Hi${name ? " " + name : ""}, this is LoadQ. Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total. To pay, `
-      : `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}. To pay, `) +
+      ? `Hi${name ? " " + name : ""}, this is LoadQ. Your ${n} seats (${nos(s).join(", ")}) in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)} in total${bdEn(s)}. To pay, `
+      : `Hi${name ? " " + name : ""}, this is LoadQ. Seat ${s.seat_no} in ${carE}, ${s.origin} → ${s.destination}: ${en$(s.fare_cents)}${bdEn(s)}. To pay, `) +
     `send an Interac e-Transfer of ${en$(s.fare_cents)} directly to your driver${drv ? " " + drv : ""}, to ${destEn(s)}. If you can, write ${s.reference} in the message. ` +
     (many(s) ? "Your seats are confirmed as soon as your driver confirms receipt." : "Your seat is confirmed as soon as your driver confirms receipt.");
   return `${fr}\n\n${en}`;
@@ -194,6 +200,8 @@ function textDriver(s: Seat) {
 // Parcel paid by the recipient, or split (2026-12-10: "send it to both"). One text per person, each with his role and
 // his amount (split = half each, rounded up). Same pay-to as the seat (driver mode or LoadQ).
 const half = (c: number) => Math.ceil(c / 2);
+const inFr = (s: Seat) => (s.tax_cents ?? 0) ? `, dont TVH 13 % ${fr$(s.tax_cents ?? 0)}` : "";
+const inEn = (s: Seat) => (s.tax_cents ?? 0) ? `, incl. HST 13% ${en$(s.tax_cents ?? 0)}` : "";
 function textParcel(s: Seat, who: "sender" | "recipient") {
   const drv = first(s.driver), sender = first(s.passenger), recip = first(s.recipient_name);
   const name = who === "sender" ? sender : recip;
@@ -218,16 +226,16 @@ function textParcel(s: Seat, who: "sender" | "recipient") {
   const fr = `Bonjour${name ? " " + name : ""}, ici LoadQ. ` +
     (who === "recipient" ? `${sender || "Quelqu'un"} vous envoie un colis` : `Votre colis pour ${recip || "le destinataire"} est`) +
     ` dans la ${car}, ${s.origin} → ${s.destination}. ` + drvFr +
-    (split ? `Le transport (${fr$(s.fare_cents)}) est partagé : votre part est de ${fr$(amt)}${cash ? ", à payer comptant au chauffeur" : ""}. `
-           : pays ? `Le transport (${fr$(amt)}) est à votre charge${cash ? ", à payer comptant au chauffeur" : ""}. `
-           : `Le transport (${fr$(s.fare_cents)}) est payé par ${other || (who === "sender" ? "le destinataire" : "l'expéditeur")}${who === "sender" && !cash ? " ; nous lui avons envoyé les instructions" : ""}. `) +
+    (split ? `Le transport (${fr$(s.fare_cents)}${inFr(s)}) est partagé : votre part est de ${fr$(amt)}${cash ? ", à payer comptant au chauffeur" : ""}. `
+           : pays ? `Le transport (${fr$(amt)}${split ? "" : inFr(s)}) est à votre charge${cash ? ", à payer comptant au chauffeur" : ""}. `
+           : `Le transport (${fr$(s.fare_cents)}${inFr(s)}) est payé par ${other || (who === "sender" ? "le destinataire" : "l'expéditeur")}${who === "sender" && !cash ? " ; nous lui avons envoyé les instructions" : ""}. `) +
     (pays && !cash ? `Pour payer, envoyez un virement Interac de ${fr$(amt)} ${toFr}. Si possible, écrivez ${s.reference} dans le message.` : "");
   const en = `Hi${name ? " " + name : ""}, this is LoadQ. ` +
     (who === "recipient" ? `${sender || "Someone"} is sending you a parcel` : `Your parcel for ${recip || "the recipient"} is`) +
     ` in ${carE}, ${s.origin} → ${s.destination}. ` + drvEn +
-    (split ? `The delivery (${en$(s.fare_cents)}) is split: your share is ${en$(amt)}${cash ? ", in cash to the driver" : ""}. `
-           : pays ? `The delivery (${en$(amt)}) is yours to pay${cash ? ", in cash to the driver" : ""}. `
-           : `The delivery (${en$(s.fare_cents)}) is paid by ${other || (who === "sender" ? "the recipient" : "the sender")}${who === "sender" && !cash ? "; we sent them the instructions" : ""}. `) +
+    (split ? `The delivery (${en$(s.fare_cents)}${inEn(s)}) is split: your share is ${en$(amt)}${cash ? ", in cash to the driver" : ""}. `
+           : pays ? `The delivery (${en$(amt)}${split ? "" : inEn(s)}) is yours to pay${cash ? ", in cash to the driver" : ""}. `
+           : `The delivery (${en$(s.fare_cents)}${inEn(s)}) is paid by ${other || (who === "sender" ? "the recipient" : "the sender")}${who === "sender" && !cash ? "; we sent them the instructions" : ""}. `) +
     (pays && !cash ? `To pay, send an Interac e-Transfer of ${en$(amt)} ${toEn}. If you can, write ${s.reference} in the message.` : "");
   return `${fr}\n\n${en}`;
 }

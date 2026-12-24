@@ -210,17 +210,21 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (kind === "parcel" && [email, rEmail].some((x) => x.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.trim()))) return say("Courriel invalide · Invalid email.", true);
     const { data: disc } = await supabase.rpc("loadq_seat_disclosure", { p_entry: entryId });
     if (!disc?.ok) return say(errText(disc?.error), true);
+    // 13 % HST on the rate (2026-12-24): the server returns the HST for the route fare; a typed or app price gets
+    // the same rate. The server adds the same HST when the seat is recorded (loadq__seat_tax_cents).
+    const taxPct = disc.rate_cents ? (disc.tax_cents ?? 0) / disc.rate_cents : 0.13;
+    const hst = (c: number) => Math.round(c * taxPct);
     // A changed price is what the client sees and accepts (by-law: the rate before the trip).
     if (canPrice && price.trim()) {
       const c = Math.round(parseFloat(price.replace(",", ".")) * 100);
       if (!Number.isFinite(c) || c < 0 || c > 100000) return say("Prix invalide · Invalid price.", true);
-      if (c !== disc.rate_cents) { disc.rate_cents = c; disc.estimate_cents = c + (disc.surcharge_cents ?? 0); disc.custom_price = true; }
+      if (c !== disc.rate_cents) { disc.rate_cents = c; disc.tax_cents = hst(c); disc.estimate_cents = c + hst(c) + (disc.surcharge_cents ?? 0); disc.custom_price = true; }
     }
     // A parcel booked in the app: the client accepts the price they were shown there.
     const app = kind === "parcel" && appBooking ? appBooking : null;
-    if (app) { disc.rate_cents = app.price_cents; disc.estimate_cents = app.price_cents; disc.custom_price = false; disc.app_booking = app.code; }
+    if (app) { disc.rate_cents = app.price_cents; disc.tax_cents = hst(app.price_cents); disc.estimate_cents = app.price_cents + hst(app.price_cents); disc.custom_price = false; disc.app_booking = app.code; }
     // A parcel is not a passenger trip: no accessibility surcharge (PTC licence, 2026-12-20) — the server removes it too.
-    if (kind === "parcel") { disc.estimate_cents = disc.rate_cents; disc.surcharge_cents = 0; }
+    if (kind === "parcel") { disc.estimate_cents = disc.rate_cents + (disc.tax_cents ?? 0); disc.surcharge_cents = 0; }
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
       kind, email: email.trim(), rName: rName.trim(), rPhone: rPhone.trim(), rEmail: kind === "parcel" ? rEmail.trim() : "", intent: payIntent,
       dropLot, dropAddr: dropAddr.trim(), payer, appCode: app?.code });
@@ -525,11 +529,14 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 </div>
                 {canPrice && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: "1 1 120px" }}>Prix par place · Price per seat</span>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: "1 1 120px" }}>Prix par place, avant TVH · Price per seat, before HST</span>
                     <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal"
                       placeholder={car ? (car.fare_cents / 100).toFixed(2).replace(".", ",") : ""}
                       style={{ width: 90, padding: "9px 10px", borderRadius: 9, border: `1.5px solid ${price.trim() ? C.ink : C.line}`, fontSize: 15, fontWeight: 800, background: C.sheet, color: C.ink, textAlign: "right" }} />
                     <span style={{ fontSize: 14, fontWeight: 700 }}>$</span>
+                    {price.trim() && Number.isFinite(parseFloat(price.replace(",", "."))) && (
+                      <span style={{ fontSize: 12.5, fontWeight: 700, color: C.ink2 }}>
+                        + TVH 13 % = {money(Math.round(parseFloat(price.replace(",", ".")) * 100 * 1.13))}</span>)}
                     {price.trim() && <span onClick={() => setPrice("")} style={{ fontSize: 12.5, color: C.faint, cursor: "pointer" }}>prix normal</span>}
                   </div>)}
                 <div style={{ display: "flex", gap: 8, marginTop: 9 }}>
@@ -731,6 +738,7 @@ function Disclosure({ C, p, busy, onDecide, onCancel }: {
 
         <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 9 }}>
           <Row C={C} k="Tarif · Rate" v={money(d.rate_cents ?? 0)} />
+          {(d.tax_cents ?? 0) > 0 && <Row C={C} k="TVH 13 % · HST" v={money(d.tax_cents)} />}
           <Row C={C} k="Supplément · Surcharge" v={money(d.surcharge_cents ?? 0)} />
           <Row C={C} k="Trajet · Route" v={`${d.origin ?? ""} → ${d.destination ?? ""}`} />
           {d.distance_km != null && (
