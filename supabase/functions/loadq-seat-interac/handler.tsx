@@ -200,8 +200,11 @@ function textDriver(s: Seat) {
 // Parcel paid by the recipient, or split (2026-12-10: "send it to both"). One text per person, each with his role and
 // his amount (split = half each, rounded up). Same pay-to as the seat (driver mode or LoadQ).
 const half = (c: number) => Math.ceil(c / 2);
-const inFr = (s: Seat) => (s.tax_cents ?? 0) ? `, dont TVH 13 % ${fr$(s.tax_cents ?? 0)}` : "";
-const inEn = (s: Seat) => (s.tax_cents ?? 0) ? `, incl. HST 13% ${en$(s.tax_cents ?? 0)}` : "";
+// parcels (2026-12-24): « 34,32 $, dont TVH 13 % 3,90 $ et supplément d'accessibilité 0,42 $ »
+const inFr = (s: Seat) => { const tx = s.tax_cents ?? 0, su = s.surcharge_cents ?? 0; if (!tx && !su) return "";
+  return `, dont ${[tx ? `TVH 13 % ${fr$(tx)}` : "", su ? `supplément d'accessibilité ${fr$(su)}` : ""].filter(Boolean).join(" et ")}`; };
+const inEn = (s: Seat) => { const tx = s.tax_cents ?? 0, su = s.surcharge_cents ?? 0; if (!tx && !su) return "";
+  return `, incl. ${[tx ? `HST 13% ${en$(tx)}` : "", su ? `accessibility surcharge ${en$(su)}` : ""].filter(Boolean).join(" and ")}`; };
 function textParcel(s: Seat, who: "sender" | "recipient") {
   const drv = first(s.driver), sender = first(s.passenger), recip = first(s.recipient_name);
   const name = who === "sender" ? sender : recip;
