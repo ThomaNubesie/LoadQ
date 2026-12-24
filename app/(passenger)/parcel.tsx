@@ -211,7 +211,8 @@ export default function ParcelScreen() {
               </View>
               <Text style={s.label}>{fr ? "Paiement au dépôt" : "Payment at drop-off"}</Text>
               <View style={{ flexDirection: "row", gap: 7 }}>
-                {(["interac", "cash"] as const).map((m) => (
+                {/* No cash (City PTC licence, 2026-12-20): Interac only */}
+                {(["interac"] as const).map((m) => (
                   <TouchableOpacity key={m} style={[s.chip, { flex: 1, alignItems: "center" }, method === m && s.chipOn]} onPress={() => setMethod(m)}><Text style={[s.chipT, method === m && s.chipTOn]}>{m === "interac" ? "Interac" : (fr ? "Comptant" : "Cash")}</Text></TouchableOpacity>
                 ))}
               </View>

@@ -95,7 +95,8 @@ export interface QueueEntry {
 // offers 3 — which is the whole point of the urgence, and what the tablet shows.
 export function passengerSeats(entry?: Pick<QueueEntry, "seat_cap"> & { vehicle?: Vehicle | null } | null): number {
   const total  = entry?.vehicle?.seats || 4;
-  const capped = entry?.seat_cap != null ? Math.min(total, entry.seat_cap + 1) : total;
+  // PTC licence (2026-12-20): never more than 6 passengers + the driver, whatever the vehicle.
+  const capped = Math.min(7, entry?.seat_cap != null ? Math.min(total, entry.seat_cap + 1) : total);
   return Math.max(capped - 1, 1);
 }
 
