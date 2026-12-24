@@ -15,6 +15,7 @@ import { NETWORK_CITIES, networkCityLabel, cityFromAddress } from "../../constan
 import { tryGetUserLocation } from "../../utils/gpsTimeout";
 import { PassengerBoardAPI } from "../../services/passengerBoard";
 import { ParcelsAPI, ParcelSize } from "../../services/parcels";
+import { supabase } from "../../services/supabase";
 import AddressAutocomplete from "../../components/AddressAutocomplete";
 import { ParcelArt, VanArt, PersonArt, EnvelopeArt, BigBoxArt, LotArt } from "../../components/LoadQArt";
 
@@ -43,6 +44,10 @@ export default function ParcelScreen() {
   const [method, setMethod] = useState<"interac" | "cash">("interac");
   const [price, setPrice] = useState<{ cents: number; source: string } | null>(null);
   const [priceErr, setPriceErr] = useState(false);
+  // 2026-12-24 (Thomas): at the final step the parcel shows rate + HST 13 % + accessibility surcharge = total —
+  // the same amounts the server adds when the parcel is put in a car (loadq_parcel_booking_attach).
+  const [hst, setHst] = useState(0);
+  const [sur, setSur] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ code: string; price_cents: number } | null>(null);
   const phoneRef = useRef<TextInput>(null); const emailRef = useRef<TextInput>(null);
@@ -72,6 +77,12 @@ export default function ParcelScreen() {
     });
     return () => { alive = false; };
   }, [stage, fromZone, toKind, toZone, toCity, size]);
+  useEffect(() => { supabase.rpc("loadq__pax_surcharge_cents").then(({ data }) => setSur(typeof data === "number" ? data : 0)); }, []);
+  useEffect(() => {
+    if (!price?.cents) { setHst(0); return; }
+    supabase.rpc("loadq__seat_tax_cents", { p_base: price.cents }).then(({ data }) => setHst(typeof data === "number" ? data : 0));
+  }, [price?.cents]);
+  const total = (c: number) => c + hst + sur;
 
   function next() {
     const T = fr ? "Envoyer un colis" : "Send a parcel";
@@ -207,9 +218,16 @@ export default function ParcelScreen() {
                 </View>
                 {price ? <Text style={s.priceV}>{money(price.cents)}</Text> : priceErr ? <Text style={s.priceS}>{fr ? "indisponible" : "unavailable"}</Text> : <ActivityIndicator color={ORANGE} />}
               </View>
+              {price && (hst > 0 || sur > 0) && (
+                <View style={s.bd}>
+                  {hst > 0 && <View style={s.bdRow}><Text style={s.bdK}>{fr ? "TVH 13 %" : "HST 13%"}</Text><Text style={s.bdV}>{money(hst)}</Text></View>}
+                  {sur > 0 && <View style={s.bdRow}><Text style={s.bdK}>{fr ? "Supplément d'accessibilité" : "Accessibility surcharge"}</Text><Text style={s.bdV}>{money(sur)}</Text></View>}
+                  <View style={[s.bdRow, { borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: 7, marginTop: 3 }]}>
+                    <Text style={[s.bdK, { fontWeight: "900", color: Colors.t1 }]}>Total</Text><Text style={[s.bdV, { fontSize: 16 }]}>{money(total(price.cents))}</Text></View>
+                </View>)}
 
               <TouchableOpacity style={[s.cta, (busy || !price) && { opacity: 0.55 }]} onPress={book} disabled={busy || !price} activeOpacity={0.85}>
-                {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.ctaT}>{fr ? "Réserver" : "Book"}{price ? ` · ${money(price.cents)}` : ""}</Text>}
+                {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.ctaT}>{fr ? "Réserver" : "Book"}{price ? ` · ${money(total(price.cents))}` : ""}</Text>}
               </TouchableOpacity>
               <Text style={s.fine}>{fr ? "Vous recevez un code de dépôt. Le paiement se fait au stationnement." : "You get a drop-off code. Payment is made at the lot."}</Text>
             </>
@@ -226,7 +244,7 @@ export default function ParcelScreen() {
               <View style={s.sum}>
                 <Row art={<LotArt size={30} />} k={fr ? "DÉPÔT" : "DROP IT AT"} v={from?.name ?? ""} sub={from?.address ?? undefined} />
                 <Row art={<PersonArt size={30} />} k={fr ? "LIVRÉ À" : "DELIVER TO"} v={`${rName.trim()} · ${rPhone.trim()}`} sub={toKind === "lot" ? (toLot?.name ?? "") : toAddr} />
-                <Row art={<ParcelArt size={30} />} k={fr ? "COLIS" : "PARCEL"} v={`${sizeLabel(size)} · ${money(done.price_cents)}`} sub={`${fr ? "Payé par" : "Paid by"} : ${payerLabel(payer).toLowerCase()} · ${method === "interac" ? "Interac" : (fr ? "comptant" : "cash")}${note.trim() ? ` · ${note.trim()}` : ""}`} last />
+                <Row art={<ParcelArt size={30} />} k={fr ? "COLIS" : "PARCEL"} v={`${sizeLabel(size)} · ${money(total(done.price_cents))}`} sub={`${fr ? "Payé par" : "Paid by"} : ${payerLabel(payer).toLowerCase()} · ${method === "interac" ? "Interac" : (fr ? "comptant" : "cash")}${note.trim() ? ` · ${note.trim()}` : ""}`} last />
               </View>
               <TouchableOpacity style={s.ghost} onPress={openMaps} activeOpacity={0.85}><Navigation size={16} color={Colors.t1} /><Text style={s.ghostT}>{fr ? "Itinéraire vers le stationnement" : "Directions to the lot"}</Text></TouchableOpacity>
               <TouchableOpacity style={s.cta} onPress={() => router.replace("/(passenger)/my-trip" as any)} activeOpacity={0.85}>
@@ -277,6 +295,10 @@ const s = StyleSheet.create({
   sizeOn: { borderColor: Colors.t1 },
   sizeT: { color: Colors.t1, fontWeight: "900", fontSize: 13, marginTop: 4 },
   sizeS: { color: Colors.t3, fontSize: 10.5, textAlign: "center", marginTop: 1, lineHeight: 13 },
+  bd: { marginTop: 8, paddingHorizontal: 13 },
+  bdRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 3 },
+  bdK: { color: Colors.t3, fontSize: 13, fontWeight: "700" },
+  bdV: { color: Colors.t1, fontSize: 14, fontWeight: "900" },
   priceBox: { flexDirection: "row", alignItems: "center", marginTop: 18, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 13 },
   priceK: { color: Colors.t1, fontWeight: "900", fontSize: 14 },
   priceS: { color: Colors.t3, fontSize: 11.5, marginTop: 2 },
