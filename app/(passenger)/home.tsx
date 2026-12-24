@@ -2,7 +2,7 @@
 // Map on top with the LoadQ lots; below it "Where to?", recent places, and four picture tiles:
 // Door-to-door (ride.tsx) · Seat at a lot (board.tsx, the car list) · Parcel · Reserve.
 // Replaces the board as the passenger landing screen; the board stays as the "seat at a lot" screen.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -31,6 +31,16 @@ export default function PassengerHome() {
   const [first, setFirst] = useState<string>("");
   const [recent, setRecent] = useState<{ address: string; region: string | null }[]>([]);
   const [me, setMe] = useState<{ latitude: number; longitude: number } | null>(null);
+  // 2026-12-24 (Thomas): tapping a lot's pin keeps the rider on home, centres the map on it and shows that lot below.
+  const [picked, setPicked] = useState<string | null>(null);
+  const mapRef = useRef<MapView>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const feedY = useRef(0);
+  const pick = (z: { id: string; latitude: number; longitude: number }) => {
+    setPicked(z.id);
+    mapRef.current?.animateToRegion({ latitude: z.latitude, longitude: z.longitude, latitudeDelta: 0.03, longitudeDelta: 0.03 }, 400);
+    setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, feedY.current - 8), animated: true }), 150);
+  };
 
   useEffect(() => {
     PassengersAPI.getMe().then((p) => setFirst(((p?.full_name ?? "").trim().split(/\s+/)[0]) || ""));
@@ -48,12 +58,10 @@ export default function PassengerHome() {
   return (
     <SafeAreaView style={s.screen} edges={["left", "right"]}>
       <View style={s.mapBox}>
-        <MapView style={StyleSheet.absoluteFill} provider={Platform.OS === "android" ? PROVIDER_GOOGLE : PROVIDER_DEFAULT}
+        <MapView ref={mapRef} style={StyleSheet.absoluteFill} provider={Platform.OS === "android" ? PROVIDER_GOOGLE : PROVIDER_DEFAULT}
           key={center ? `${center.latitude.toFixed(3)},${center.longitude.toFixed(3)}` : "none"} initialRegion={region} showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} rotateEnabled={false} pitchEnabled={false}>
-          {/* 2026-12-24 (Thomas): tapping a lot's pin opens that lot, like picking it in the lot list. */}
           {zones.map((z) => <Marker key={z.id} coordinate={{ latitude: z.latitude, longitude: z.longitude }} title={z.name} pinColor={ORANGE}
-            tracksViewChanges={false}
-            onPress={() => router.push({ pathname: "/(passenger)/board" as any, params: { zoneId: z.id } })} />)}
+            tracksViewChanges={false} onPress={() => pick(z)} />)}
         </MapView>
         <View style={s.mapTop} pointerEvents="box-none">
           <PointsPill />
@@ -64,7 +72,7 @@ export default function PassengerHome() {
       </View>
 
       <View style={s.sheet}>
-        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 10, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingTop: 10, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
           <View style={s.grab} />
           <Text style={s.hello}>{first ? (fr ? `Bonjour ${first}, où allez-vous ?` : `Hi ${first}, where to?`) : (fr ? "Où allez-vous ?" : "Where to?")}</Text>
 
@@ -95,7 +103,9 @@ export default function PassengerHome() {
           </View>
 
           {/* Next booking · live departures · usual times + invite (2026-12-20) */}
-          <HomeFeed />
+          <View onLayout={(e) => { feedY.current = e.nativeEvent.layout.y; }}>
+            <HomeFeed zoneId={picked} />
+          </View>
         </ScrollView>
       </View>
 

@@ -2,7 +2,7 @@
 // In this order: 1. the client's next booking (lot seat, door-to-door, parcel)
 //                2. live departures at the nearest lot (car picture, seats, price, Book → the booking sheet)
 //                3. when no car is in line: usual loading times + invite a friend (points)
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Image, Share, AppState } from "react-native";
 import { useRouter } from "expo-router";
 import { useStrings } from "../hooks/useStrings";
@@ -20,7 +20,8 @@ import { VanArt, ParcelArt } from "./LoadQArt";
 const ORANGE = "#FF8A1A";
 type Next = { kind: "seat"; trip: MyTrip } | { kind: "door"; r: ScheduledRider } | { kind: "parcel"; p: MyParcel } | null;
 
-export default function HomeFeed() {
+// zoneId: a lot the rider tapped on the home map (2026-12-24). It replaces the automatic "nearest lot" choice.
+export default function HomeFeed({ zoneId }: { zoneId?: string | null } = {}) {
   const router = useRouter();
   const { t, lang } = useStrings();
   const fr = lang === "fr";
@@ -33,6 +34,7 @@ export default function HomeFeed() {
   // When the nearest lot has no car, the nearest lot that has one is shown instead (Thomas, 2026-12-20).
   const [nearest, setNearest] = useState<{ name: string } | null>(null);
   const [km, setKm] = useState<number | null>(null);
+  const picked = useRef<string | null>(null);
 
   // 1. next booking
   const loadNext = useCallback(async () => {
@@ -69,17 +71,33 @@ export default function HomeFeed() {
         if (!d) continue;
         const list = await PassengerBoardAPI.board(o.z.id, d);
         if (!alive) return;
+        if (picked.current) return;   // the rider tapped a lot meanwhile — theirs wins
         if (list.length) {
           setZone({ id: o.z.id, name: o.z.name, region: o.z.region }); setDest(d); setCars(list);
           setNearest(o.z.id === first.z.id ? null : { name: first.z.name }); setKm(o.d);
           return;
         }
       }
+      if (picked.current) return;
       setZone({ id: first.z.id, name: first.z.name, region: first.z.region }); setDest(mainDest(first.z.region)); setCars([]);
       setNearest(null); setKm(first.d);
     })();
     return () => { alive = false; };
   }, [zones.length]);
+
+  // A lot tapped on the map: show that lot's departures, even if it has no car right now.
+  useEffect(() => {
+    if (!zoneId) return;
+    const z = zones.find((x) => x.id === zoneId);
+    if (!z) return;
+    picked.current = zoneId;
+    const d = mainDest(z.region);
+    setZone({ id: z.id, name: z.name, region: z.region }); setDest(d); setNearest(null); setKm(null);
+    const cached = d ? PassengerBoardAPI.cachedBoard(z.id, d) : null;
+    setCars(cached ?? null);
+    if (d) PassengerBoardAPI.board(z.id, d).then((list) => { if (picked.current === zoneId) setCars(list); });
+    else setCars([]);
+  }, [zoneId, zones.length]);
   const loadCars = useCallback(async () => {
     if (!zone || !dest) return;
     const cached = PassengerBoardAPI.cachedBoard(zone.id, dest);
