@@ -48,6 +48,7 @@ export default function ParcelScreen() {
   // the same amounts the server adds when the parcel is put in a car (loadq_parcel_booking_attach).
   const [hst, setHst] = useState(0);
   const [sur, setSur] = useState(0);
+  const [taxLbl, setTaxLbl] = useState<{ fr: string; en: string }>({ fr: "TVH 13 %", en: "HST 13%" });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ code: string; price_cents: number } | null>(null);
   const phoneRef = useRef<TextInput>(null); const emailRef = useRef<TextInput>(null);
@@ -79,9 +80,13 @@ export default function ParcelScreen() {
   }, [stage, fromZone, toKind, toZone, toCity, size]);
   useEffect(() => { supabase.rpc("loadq__pax_surcharge_cents").then(({ data }) => setSur(typeof data === "number" ? data : 0)); }, []);
   useEffect(() => {
-    if (!price?.cents) { setHst(0); return; }
-    supabase.rpc("loadq__seat_tax_cents", { p_base: price.cents }).then(({ data }) => setHst(typeof data === "number" ? data : 0));
-  }, [price?.cents]);
+    if (!price?.cents || !fromZone) { setHst(0); return; }
+    // origin rate of the drop-off lot (2026-12-24): Ontario 13 %, Québec 14,975 %, Moncton 15 %
+    supabase.rpc("loadq_tax_for", { p_zone: fromZone, p_base: price.cents }).then(({ data }) => {
+      setHst(typeof data?.tax_cents === "number" ? data.tax_cents : 0);
+      if (data?.label_fr) setTaxLbl({ fr: data.label_fr, en: data.label_en });
+    });
+  }, [price?.cents, fromZone]);
   const total = (c: number) => c + hst + sur;
 
   function next() {
@@ -220,7 +225,7 @@ export default function ParcelScreen() {
               </View>
               {price && (hst > 0 || sur > 0) && (
                 <View style={s.bd}>
-                  {hst > 0 && <View style={s.bdRow}><Text style={s.bdK}>{fr ? "TVH 13 %" : "HST 13%"}</Text><Text style={s.bdV}>{money(hst)}</Text></View>}
+                  {hst > 0 && <View style={s.bdRow}><Text style={s.bdK}>{fr ? taxLbl.fr : taxLbl.en}</Text><Text style={s.bdV}>{money(hst)}</Text></View>}
                   {sur > 0 && <View style={s.bdRow}><Text style={s.bdK}>{fr ? "Supplément d'accessibilité" : "Accessibility surcharge"}</Text><Text style={s.bdV}>{money(sur)}</Text></View>}
                   <View style={[s.bdRow, { borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: 7, marginTop: 3 }]}>
                     <Text style={[s.bdK, { fontWeight: "900", color: Colors.t1 }]}>Total</Text><Text style={[s.bdV, { fontSize: 16 }]}>{money(total(price.cents))}</Text></View>

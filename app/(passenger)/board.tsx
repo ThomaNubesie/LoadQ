@@ -55,6 +55,7 @@ export default function BoardScreen() {
   // 2026-12-24 (Thomas): 13 % HST shown only in the final reservation sheet (the list shows the rate). Same server
   // function the seat is priced with (loadq__seat_tax_cents), so the sheet total = what the seat will cost.
   const [hst, setHst] = useState(0);
+  const [taxLbl, setTaxLbl] = useState<{ fr: string; en: string }>({ fr: "TVH 13 %", en: "HST 13%" });
 
   // City = region. homeCity is where the rider may reserve; other cities are view-only.
   const [homeCity, setHomeCity]         = useState<string | null>(null);
@@ -84,8 +85,12 @@ export default function BoardScreen() {
   useEffect(() => {
     const fare = reserveCar?.fare_cents ?? 0;
     if (!fare) { setHst(0); return; }
-    supabase.rpc("loadq__seat_tax_cents", { p_base: fare }).then(({ data }) => setHst(typeof data === "number" ? data : 0));
-  }, [reserveCar?.fare_cents]);
+    // origin rate of the lot (2026-12-24): Ontario 13 %, Québec 14,975 %, Moncton 15 %
+    supabase.rpc("loadq_tax_for", { p_zone: zoneId, p_base: fare }).then(({ data }) => {
+      setHst(typeof data?.tax_cents === "number" ? data.tax_cents : 0);
+      if (data?.label_fr) setTaxLbl({ fr: data.label_fr, en: data.label_en });
+    });
+  }, [reserveCar?.fare_cents, zoneId]);
   const [reserving, setReserving]     = useState(false);
   const [reserveErr, setReserveErr]   = useState<string | null>(null);
 
@@ -573,7 +578,7 @@ export default function BoardScreen() {
               </View>
               {hst > 0 && (
                 <View style={s.priceRow}>
-                  <Text style={s.priceLeft}>{lang === "fr" ? "TVH 13 %" : "HST 13%"} · {reserveSeats} × {formatFare(hst)}</Text>
+                  <Text style={s.priceLeft}>{lang === "fr" ? taxLbl.fr : taxLbl.en} · {reserveSeats} × {formatFare(hst)}</Text>
                   <Text style={s.priceRight}>{formatFare(hst * reserveSeats)}</Text>
                 </View>)}
               {surcharge > 0 && (
