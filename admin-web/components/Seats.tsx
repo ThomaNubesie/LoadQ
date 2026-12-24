@@ -117,6 +117,13 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
   const [dropLot, setDropLot] = useState(""); const [dropAddr, setDropAddr] = useState("");
   const [payer, setPayer] = useState<"sender" | "recipient" | "split" | null>(null);
   useEffect(() => { supabase.rpc("loadq_parcel_dropoff_lots", { p_entry: entryId }).then(({ data }) => setLots(Array.isArray(data) ? data : [])); }, [entryId]);
+  // origin tax rate of this car's lot (2026-12-24) — for the « + taxes = … » hint next to the price field
+  const [taxRate, setTaxRate] = useState(0);
+  useEffect(() => {
+    supabase.rpc("loadq_seat_disclosure", { p_entry: entryId }).then(({ data }) => {
+      setTaxRate(data?.ok && data.rate_cents ? (data.tax_cents ?? 0) / data.rate_cents : 0);
+    });
+  }, [entryId]);
   // How the customer pays, chosen at registration (2026-12-05): only Interac sends the instructions.
   // PTC licence (2026-12-20): no cash for new seats — Interac only, pre-selected. Legacy cash seats still close below.
   const [payIntent, setPayIntent] = useState<"interac" | "cash" | null>("interac");
@@ -212,6 +219,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (!disc?.ok) return say(errText(disc?.error), true);
     // 13 % HST on the rate (2026-12-24): the server returns the HST for the route fare; a typed or app price gets
     // the same rate. The server adds the same HST when the seat is recorded (loadq__seat_tax_cents).
+    // origin rate (2026-12-24): Ontario 13 %, Québec 14,975 %, Moncton 15 % — from the server's disclosure
     const taxPct = disc.rate_cents ? (disc.tax_cents ?? 0) / disc.rate_cents : 0.13;
     const hst = (c: number) => Math.round(c * taxPct);
     // A changed price is what the client sees and accepts (by-law: the rate before the trip).
@@ -528,14 +536,14 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 </div>
                 {canPrice && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: "1 1 120px" }}>Prix par place, avant TVH · Price per seat, before HST</span>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: C.ink2, flex: "1 1 120px" }}>Prix par place, avant taxes · Price per seat, before tax</span>
                     <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal"
                       placeholder={car ? (car.fare_cents / 100).toFixed(2).replace(".", ",") : ""}
                       style={{ width: 90, padding: "9px 10px", borderRadius: 9, border: `1.5px solid ${price.trim() ? C.ink : C.line}`, fontSize: 15, fontWeight: 800, background: C.sheet, color: C.ink, textAlign: "right" }} />
                     <span style={{ fontSize: 14, fontWeight: 700 }}>$</span>
                     {price.trim() && Number.isFinite(parseFloat(price.replace(",", "."))) && (
                       <span style={{ fontSize: 12.5, fontWeight: 700, color: C.ink2 }}>
-                        + TVH 13 % = {money(Math.round(parseFloat(price.replace(",", ".")) * 100 * 1.13))}</span>)}
+                        + taxes{taxRate ? ` = ${money(Math.round(parseFloat(price.replace(",", ".")) * 100 * (1 + taxRate)))}` : ""}</span>)}
                     {price.trim() && <span onClick={() => setPrice("")} style={{ fontSize: 12.5, color: C.faint, cursor: "pointer" }}>prix normal</span>}
                   </div>)}
                 <div style={{ display: "flex", gap: 8, marginTop: 9 }}>
@@ -737,7 +745,7 @@ function Disclosure({ C, p, busy, onDecide, onCancel }: {
 
         <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 9 }}>
           <Row C={C} k="Tarif · Rate" v={money(d.rate_cents ?? 0)} />
-          {(d.tax_cents ?? 0) > 0 && <Row C={C} k="TVH 13 % · HST" v={money(d.tax_cents)} />}
+          {(d.tax_cents ?? 0) > 0 && <Row C={C} k={`${d.tax_label_fr ?? "TVH 13 %"} · ${d.tax_label_en ?? "HST 13%"}`} v={money(d.tax_cents)} />}
           <Row C={C} k="Supplément · Surcharge" v={money(d.surcharge_cents ?? 0)} />
           <Row C={C} k="Trajet · Route" v={`${d.origin ?? ""} → ${d.destination ?? ""}`} />
           {d.distance_km != null && (

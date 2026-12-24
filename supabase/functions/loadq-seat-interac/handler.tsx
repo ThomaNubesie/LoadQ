@@ -39,15 +39,15 @@ type Seat = { seat_id: string; seat_no: number; seat_nos?: number[]; status: str
   phone: string | null; driver: string | null; driver_phone?: string | null; pay_intent?: string | null; make: string | null; model: string | null; color: string | null; plate: string | null;
   origin: string; destination: string;
   // 2026-12-05: for the time being the passenger pays the DRIVER (their preference: email, phone or both)
-  tax_cents?: number | null; surcharge_cents?: number | null;   // breakdown (2026-12-24)
+  tax_cents?: number | null; surcharge_cents?: number | null; tax_label_fr?: string | null; tax_label_en?: string | null;   // breakdown (2026-12-24, origin rate)
   pay_to_driver?: boolean; pay_to?: { pref: string | null; email: string | null; phone: string | null } | null;
   // parcels (2026-12-10): recipient + who pays
   kind?: string | null; recipient_name?: string | null; recipient_phone?: string | null; parcel_payer?: "sender" | "recipient" | "split" | null };
 // 2026-12-24 (Thomas: "in the text a break down should be shown"): rate + HST 13 % (+ accessibility surcharge).
 const bdFr = (s: Seat) => { const tx = s.tax_cents ?? 0, su = s.surcharge_cents ?? 0; if (!tx && !su) return "";
-  return ` (tarif ${fr$(s.fare_cents - tx - su)}${tx ? ` + TVH 13 % ${fr$(tx)}` : ""}${su ? ` + supplément d'accessibilité ${fr$(su)}` : ""})`; };
+  return ` (tarif ${fr$(s.fare_cents - tx - su)}${tx ? ` + ${s.tax_label_fr || "TVH 13 %"} ${fr$(tx)}` : ""}${su ? ` + supplément d'accessibilité ${fr$(su)}` : ""})`; };
 const bdEn = (s: Seat) => { const tx = s.tax_cents ?? 0, su = s.surcharge_cents ?? 0; if (!tx && !su) return "";
-  return ` (rate ${en$(s.fare_cents - tx - su)}${tx ? ` + HST 13% ${en$(tx)}` : ""}${su ? ` + accessibility surcharge ${en$(su)}` : ""})`; };
+  return ` (rate ${en$(s.fare_cents - tx - su)}${tx ? ` + ${s.tax_label_en || "HST 13%"} ${en$(tx)}` : ""}${su ? ` + accessibility surcharge ${en$(su)}` : ""})`; };
 const fmtPh = (p?: string | null) => { const d = (p ?? "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : (p ?? ""); };
 // where to send: the driver's address(es), or LoadQ's
 const dests = (s: Seat): string[] => s.pay_to_driver ? [s.pay_to?.email, s.pay_to?.phone ? fmtPh(s.pay_to.phone) : null].filter(Boolean) as string[] : [INTERAC_TO];
@@ -202,9 +202,9 @@ function textDriver(s: Seat) {
 const half = (c: number) => Math.ceil(c / 2);
 // parcels (2026-12-24): « 34,32 $, dont TVH 13 % 3,90 $ et supplément d'accessibilité 0,42 $ »
 const inFr = (s: Seat) => { const tx = s.tax_cents ?? 0, su = s.surcharge_cents ?? 0; if (!tx && !su) return "";
-  return `, dont ${[tx ? `TVH 13 % ${fr$(tx)}` : "", su ? `supplément d'accessibilité ${fr$(su)}` : ""].filter(Boolean).join(" et ")}`; };
+  return `, dont ${[tx ? `${s.tax_label_fr || "TVH 13 %"} ${fr$(tx)}` : "", su ? `supplément d'accessibilité ${fr$(su)}` : ""].filter(Boolean).join(" et ")}`; };
 const inEn = (s: Seat) => { const tx = s.tax_cents ?? 0, su = s.surcharge_cents ?? 0; if (!tx && !su) return "";
-  return `, incl. ${[tx ? `HST 13% ${en$(tx)}` : "", su ? `accessibility surcharge ${en$(su)}` : ""].filter(Boolean).join(" and ")}`; };
+  return `, incl. ${[tx ? `${s.tax_label_en || "HST 13%"} ${en$(tx)}` : "", su ? `accessibility surcharge ${en$(su)}` : ""].filter(Boolean).join(" and ")}`; };
 function textParcel(s: Seat, who: "sender" | "recipient") {
   const drv = first(s.driver), sender = first(s.passenger), recip = first(s.recipient_name);
   const name = who === "sender" ? sender : recip;
