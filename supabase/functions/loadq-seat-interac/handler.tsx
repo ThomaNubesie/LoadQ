@@ -16,7 +16,14 @@ import { ImageResponse } from "https://deno.land/x/og_edge@0.0.6/mod.ts";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const SVC = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
-const INTERAC_TO = Deno.env.get("KOLIS_INTERAC_ADDRESS") ?? "";
+// 2026-12-24 (Thomas): the central account is set on the tablet (admin.loadq.ca/settings → loadq_settings
+// interac_central_to); the KOLIS_INTERAC_ADDRESS secret is only the fallback when that is empty. Read on every request.
+const INTERAC_FALLBACK = Deno.env.get("KOLIS_INTERAC_ADDRESS") ?? "";
+let INTERAC_TO = INTERAC_FALLBACK;
+async function loadCentral() {
+  const v = ((await setting("interac_central_to")) ?? "").trim();
+  INTERAC_TO = !v ? INTERAC_FALLBACK : (v.includes("@") ? v : fmtPh(v));
+}
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
@@ -234,6 +241,7 @@ async function setting(key: string): Promise<string | null> {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
+    await loadCentral();
     if (!INTERAC_TO) return json({ ok: false, error: "interac_address_not_configured" }, 500);
     if (req.method === "GET") {
       const id = new URL(req.url).searchParams.get("id") ?? "";
