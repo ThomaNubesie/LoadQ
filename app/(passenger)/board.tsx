@@ -52,6 +52,9 @@ export default function BoardScreen() {
   // PTC licence (2026-12-20): the $0.12 accessibility surcharge, shown before booking and added to the seat price.
   const [surcharge, setSurcharge] = useState(0);
   useEffect(() => { supabase.rpc("loadq__pax_surcharge_cents").then(({ data }) => setSurcharge(typeof data === "number" ? data : 0)); }, []);
+  // 2026-12-24 (Thomas): 13 % HST shown only in the final reservation sheet (the list shows the rate). Same server
+  // function the seat is priced with (loadq__seat_tax_cents), so the sheet total = what the seat will cost.
+  const [hst, setHst] = useState(0);
 
   // City = region. homeCity is where the rider may reserve; other cities are view-only.
   const [homeCity, setHomeCity]         = useState<string | null>(null);
@@ -78,6 +81,11 @@ export default function BoardScreen() {
   const [notifyBusy, setNotifyBusy]   = useState(false);
   const [otherCarsOpen, setOtherCarsOpen] = useState(false);               // see-other-cars (next 3) sheet
   const [reserveSeats, setReserveSeats] = useState(1);
+  useEffect(() => {
+    const fare = reserveCar?.fare_cents ?? 0;
+    if (!fare) { setHst(0); return; }
+    supabase.rpc("loadq__seat_tax_cents", { p_base: fare }).then(({ data }) => setHst(typeof data === "number" ? data : 0));
+  }, [reserveCar?.fare_cents]);
   const [reserving, setReserving]     = useState(false);
   const [reserveErr, setReserveErr]   = useState<string | null>(null);
 
@@ -563,16 +571,21 @@ export default function BoardScreen() {
                 <Text style={s.priceLeft}>{reserveSeats} × {formatFare(reserveCar.fare_cents)}</Text>
                 <Text style={s.priceRight}>{formatFare((reserveCar.fare_cents ?? 0) * reserveSeats)}</Text>
               </View>
-              {surcharge > 0 && (<>
+              {hst > 0 && (
                 <View style={s.priceRow}>
-                  <Text style={s.priceLeft}>{lang === "fr" ? "Supplément d'accessibilité (Ville d'Ottawa)" : "Accessibility surcharge (City of Ottawa)"} · {reserveSeats} × {formatFare(surcharge)}</Text>
+                  <Text style={s.priceLeft}>{lang === "fr" ? "TVH 13 %" : "HST 13%"} · {reserveSeats} × {formatFare(hst)}</Text>
+                  <Text style={s.priceRight}>{formatFare(hst * reserveSeats)}</Text>
+                </View>)}
+              {surcharge > 0 && (
+                <View style={s.priceRow}>
+                  <Text style={s.priceLeft}>{lang === "fr" ? "Supplément d'accessibilité" : "Accessibility surcharge"} · {reserveSeats} × {formatFare(surcharge)}</Text>
                   <Text style={s.priceRight}>{formatFare(surcharge * reserveSeats)}</Text>
-                </View>
+                </View>)}
+              {(hst > 0 || surcharge > 0) && (
                 <View style={s.priceRow}>
                   <Text style={[s.priceLeft, { fontWeight: "900" }]}>Total</Text>
-                  <Text style={s.priceRight}>{formatFare(((reserveCar.fare_cents ?? 0) + surcharge) * reserveSeats)}</Text>
-                </View>
-              </>)}
+                  <Text style={s.priceRight}>{formatFare(((reserveCar.fare_cents ?? 0) + hst + surcharge) * reserveSeats)}</Text>
+                </View>)}
               {/* The ride to the lot, offered where the seat is booked (2026-12-20) — same pickup services as before. */}
               <TouchableOpacity style={s.liftRow} activeOpacity={0.85} onPress={() => { setReserveCar(null); router.push("/(passenger)/pickup-options" as any); }}>
                 <HouseArt size={30} />
@@ -586,7 +599,7 @@ export default function BoardScreen() {
               {reserveErr && <Text style={s.reserveErr}>{reserveErr}</Text>}
               <TouchableOpacity style={[s.reserveBtn, { marginTop: 14 }, reserving && { opacity: 0.6 }]} disabled={reserving} onPress={confirmReserve} activeOpacity={0.85}>
                 <Text style={s.reserveBtnTxt}>
-                  {reserving ? t("reserving") : (reserveSeats === 1 ? t("holdSeatBtn", { n: 1, fare: formatFare(reserveCar.fare_cents) }) : t("holdSeatsBtn", { n: reserveSeats, fare: formatFare((reserveCar.fare_cents ?? 0) * reserveSeats) }))}
+                  {reserving ? t("reserving") : (reserveSeats === 1 ? t("holdSeatBtn", { n: 1, fare: formatFare((reserveCar.fare_cents ?? 0) + hst + surcharge) }) : t("holdSeatsBtn", { n: reserveSeats, fare: formatFare(((reserveCar.fare_cents ?? 0) + hst + surcharge) * reserveSeats) }))}
                 </Text>
               </TouchableOpacity>
             </>
