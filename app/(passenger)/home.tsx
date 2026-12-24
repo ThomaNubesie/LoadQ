@@ -50,7 +50,10 @@ export default function PassengerHome() {
       <View style={s.mapBox}>
         <MapView style={StyleSheet.absoluteFill} provider={Platform.OS === "android" ? PROVIDER_GOOGLE : PROVIDER_DEFAULT}
           key={center ? `${center.latitude.toFixed(3)},${center.longitude.toFixed(3)}` : "none"} initialRegion={region} showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} rotateEnabled={false} pitchEnabled={false}>
-          {zones.map((z) => <Marker key={z.id} coordinate={{ latitude: z.latitude, longitude: z.longitude }} title={z.name} pinColor={ORANGE} />)}
+          {/* 2026-12-24 (Thomas): tapping a lot's pin opens that lot, like picking it in the lot list. */}
+          {zones.map((z) => <Marker key={z.id} coordinate={{ latitude: z.latitude, longitude: z.longitude }} title={z.name} pinColor={ORANGE}
+            tracksViewChanges={false}
+            onPress={() => router.push({ pathname: "/(passenger)/board" as any, params: { zoneId: z.id } })} />)}
         </MapView>
         <View style={s.mapTop} pointerEvents="box-none">
           <PointsPill />
