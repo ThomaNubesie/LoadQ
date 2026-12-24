@@ -104,8 +104,8 @@ export interface ScheduledRider {
 
 export type ScheduledPreview = {
   ok: true; preview: true; closest_zone: string; home_distance_km: number; tax_rate: number; fare_per_seat_cents: number;
-  share: { seats: number; total_cents: number; subtotal_cents: number; tax_cents: number };
-  whole: { seats: number; total_cents: number; subtotal_cents: number; tax_cents: number };
+  share: { seats: number; total_cents: number; subtotal_cents: number; tax_cents: number; surcharge_cents?: number };
+  whole: { seats: number; total_cents: number; subtotal_cents: number; tax_cents: number; surcharge_cents?: number };
 };
 export type MyPlaces = { last_pickup: string | null; recent: { address: string; region: string | null }[] };
 

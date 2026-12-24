@@ -206,17 +206,29 @@ export default function RideScreen() {
               <Option on={choice === "share"} onPress={() => setChoice("share")}
                 art={<VanArt width={70} height={38} />} title={fr ? "Porte-à-porte" : "Door-to-door"} badge={fr ? "PARTAGÉ" : "SHARED"}
                 line={<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><PeopleArt /><Text style={s.optM}>{fr ? "d'autres peuvent embarquer" : "others may ride along"}</Text></View>}
-                price={money(prev.share.total_cents)} sub={`${prev.share.seats} ${fr ? (prev.share.seats > 1 ? "places" : "place") : (prev.share.seats > 1 ? "seats" : "seat")}`} />
+                price={money(prev.share.subtotal_cents)} sub={`${prev.share.seats} ${fr ? (prev.share.seats > 1 ? "places" : "place") : (prev.share.seats > 1 ? "seats" : "seat")}`} />
               <Option on={choice === "whole"} onPress={() => setChoice("whole")}
                 art={<VanArt width={70} height={38} />} title={fr ? "Voiture entière" : "Whole car"} badge={fr ? "PRIVÉE" : "PRIVATE"}
                 line={<Text style={s.optM}>{fr ? `Seulement votre groupe · ${prev.whole.seats} places` : `Just your group · ${prev.whole.seats} seats`}</Text>}
-                price={money(prev.whole.total_cents)} sub={fr ? "toute la voiture" : "whole car"} />
+                price={money(prev.whole.subtotal_cents)} sub={fr ? "toute la voiture" : "whole car"} />
               <Option on={false} onPress={() => router.push("/(passenger)/lot" as any)}
                 art={<View style={{ width: 70, alignItems: "center" }}><LotArt size={38} /></View>} title={fr ? "Place à un stationnement" : "Seat from a lot"}
                 line={<Text style={s.optM}>{fr ? "Rejoignez la voiture à un stationnement LoadQ" : "Meet the car at a LoadQ lot"}</Text>}
                 price={fr ? "Voir ›" : "See ›"} sub={fr ? "voitures" : "cars"} />
 
-              <View style={s.payRow}><Text style={s.payT}>💳 Interac e-Transfer</Text><Text style={s.recentS}>{fr ? "taxes incluses" : "tax included"}</Text></View>
+              {/* 2026-12-24 (Thomas): the list shows the price before tax; the tax (HST 13 % from Ontario) and the
+                  accessibility surcharge appear here, at the final choice, with the total. */}
+              {(() => { const q = choice === "share" ? prev.share : prev.whole; const r = prev.tax_rate;
+                const taxLbl = r === 0.13 ? (fr ? "TVH 13 %" : "HST 13%") : r === 0.15 ? (fr ? "TVH 15 %" : "HST 15%") : (fr ? "TPS + TVQ 14,975 %" : "GST + QST 14.975%");
+                const rowS = { flexDirection: "row" as const, justifyContent: "space-between" as const, paddingVertical: 3 };
+                return (
+                  <View style={{ marginTop: 12, paddingHorizontal: 4 }}>
+                    <View style={rowS}><Text style={s.recentS}>{fr ? "Sous-total" : "Subtotal"}</Text><Text style={s.optM}>{money(q.subtotal_cents)}</Text></View>
+                    <View style={rowS}><Text style={s.recentS}>{taxLbl}</Text><Text style={s.optM}>{money(q.tax_cents)}</Text></View>
+                    {(q.surcharge_cents ?? 0) > 0 && <View style={rowS}><Text style={s.recentS}>{fr ? "Supplément d'accessibilité" : "Accessibility surcharge"}</Text><Text style={s.optM}>{money(q.surcharge_cents ?? 0)}</Text></View>}
+                    <View style={[rowS, { borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 4, paddingTop: 6 }]}><Text style={[s.optM, { fontWeight: "900" }]}>Total</Text><Text style={[s.optM, { fontWeight: "900" }]}>{money(q.total_cents)}</Text></View>
+                  </View>); })()}
+              <View style={s.payRow}><Text style={s.payT}>💳 Interac e-Transfer</Text></View>
               <TouchableOpacity style={[s.cta, busy && { opacity: 0.6 }]} onPress={book} disabled={busy} activeOpacity={0.85}>
                 {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.ctaT}>
                   {choice === "share" ? (fr ? "Choisir Porte-à-porte" : "Choose Door-to-door") : (fr ? "Choisir Voiture entière" : "Choose Whole car")} · {money(choice === "share" ? prev.share.total_cents : prev.whole.total_cents)}
