@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Stack, router } from "expo-router";
 import * as Updates from "expo-updates";
+import { whenRouted } from "../services/bootNav";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -186,8 +188,27 @@ export default function RootLayout() {
       }).catch(() => {});
     };
     safe(() => { supabase.rpc("loadq_diag_boot", { p_payload: upd() }).then(() => {}, () => {}); });
+    // 2026-12-25: notifications carry a badge count on the app icon; opening the app clears it.
+    const clearBadge = () => safe(() => { Notifications.setBadgeCountAsync(0).catch(() => {}); });
+    clearBadge();
+    const badgeSub = AppState.addEventListener("change", (st) => { if (st === "active") clearBadge(); });
+    const handled = new Set<string>();
     const go = (resp: Notifications.NotificationResponse | null) => {
       if (!resp) return;
+      // the same tap can arrive twice (listener + last response at launch): handle it once
+      const rid = resp.notification.request.identifier;
+      if (rid && handled.has(rid)) return;
+      if (rid) handled.add(rid);
+      // iOS can return the same "last response" on every launch: remember the last 20 handled on the phone
+      AsyncStorage.getItem("loadq.pushHandled").then((raw) => {
+        const seen: string[] = raw ? JSON.parse(raw) : [];
+        if (rid && seen.includes(rid)) return;
+        if (rid) AsyncStorage.setItem("loadq.pushHandled", JSON.stringify([...seen, rid].slice(-20))).catch(() => {});
+        // wait for the start-up redirect, then open the notification's screen on top of home (2026-12-25)
+        whenRouted(() => route(resp));
+      }).catch(() => whenRouted(() => route(resp)));
+    };
+    const route = (resp: Notifications.NotificationResponse) => {
       const data = resp.notification.request.content.data as { route?: string; alertRef?: string; type?: string; offer_id?: string } | undefined;
       diag("push_tap", { data: (data ?? null) as unknown, action: resp.actionIdentifier });
       try {
@@ -238,7 +259,7 @@ export default function RootLayout() {
       sub = Notifications.addNotificationResponseReceivedListener(go);
       Notifications.getLastNotificationResponseAsync().then(go).catch(() => {});
     });
-    return () => sub?.remove();
+    return () => { sub?.remove(); badgeSub.remove(); };
   }, [ready]);
 
   if (!ready) return (

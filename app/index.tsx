@@ -7,6 +7,7 @@ import { resolveHome } from "../services/authRoute";
 import { Colors } from "../constants/colors";
 import Wordmark from "../components/Wordmark";
 import { syncAppIcon } from "../services/appIcon";
+import { markRouted } from "../services/bootNav";
 
 // Startup must be near-instant and never trap users on the LOADQ splash.
 // A returning user is sent to their LAST KNOWN home immediately (no network wait),
@@ -20,7 +21,7 @@ export default function Index() {
   const router = useRouter();
   useEffect(() => {
     let done = false;
-    const go = (r: string) => { if (!done) { done = true; try { router.replace(r as never); } catch { /* ignore */ } } };
+    const go = (r: string) => { if (!done) { done = true; try { router.replace(r as never); } catch { /* ignore */ } markRouted(); } };
 
     (async () => {
       const cached = await AsyncStorage.getItem(LAST_HOME).catch(() => null);
