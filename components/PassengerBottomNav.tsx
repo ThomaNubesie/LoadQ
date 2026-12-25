@@ -5,6 +5,7 @@ import { Ticket, Bell, User, Home } from "lucide-react-native";
 import { Colors } from "../constants/colors";
 import { useStrings } from "../hooks/useStrings";
 import ActiveTripBanner from "./ActiveTripBanner";
+import { useUnreadAlerts } from "../hooks/useUnreadAlerts";
 
 // Passenger tab bar: Home (Uber-style, 2026-12-20) · My trip · Alerts · Profile. The board is reached from Home → "Seat at a lot".
 // Replaces the old Board · Zones · History · Me nav; "Board" is now the live
@@ -21,6 +22,7 @@ export default function PassengerBottomNav() {
   const pathname = usePathname();
   const { t }    = useStrings();
   const insets   = useSafeAreaInsets();
+  const unread   = useUnreadAlerts();   // 2026-12-25: count on the Alerts bell
 
   return (
     <View>
@@ -33,7 +35,8 @@ export default function PassengerBottomNav() {
           return (
             <TouchableOpacity key={route} style={s.item} activeOpacity={0.7}
               onPress={() => { if (!active) router.replace(route as any); }}>
-              <Icon size={19} color={active ? Colors.accentP : Colors.t3} strokeWidth={active ? 2.4 : 2} />
+              <View><Icon size={19} color={active ? Colors.accentP : Colors.t3} strokeWidth={active ? 2.4 : 2} />
+                {match === "/alerts" && unread > 0 && <View style={{ position: "absolute", top: -4, right: -9, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: "#E5484D", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}><Text style={{ color: "#fff", fontSize: 10.5, fontWeight: "900" }}>{unread > 9 ? "9+" : unread}</Text></View>}</View>
               <Text style={[s.label, active && s.labelActive]} numberOfLines={1}>{t(labelKey)}</Text>
             </TouchableOpacity>
           );

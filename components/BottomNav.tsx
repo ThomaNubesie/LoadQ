@@ -1,3 +1,4 @@
+import { useUnreadAlerts } from "../hooks/useUnreadAlerts";
 import { View, Text, TouchableOpacity, StyleSheet, Image } from "react-native";
 import { useRouter, usePathname } from "expo-router";
 import { ListOrdered, CarFront, Package, Bell, CircleUserRound, LucideIcon } from "lucide-react-native";
@@ -24,6 +25,7 @@ export default function BottomNav({ items }: Props) {
   const insets   = useSafeAreaInsets();
   const { t }    = useStrings();
   const avatar   = useMyAvatar();
+  const unread   = useUnreadAlerts();   // 2026-12-25: count on the Alerts bell
 
   const defaultItems: NavItem[] = [
     { icon: ListOrdered,     label: t.queue,         route: "/(app)/queue",      match: "/queue"      },
@@ -53,7 +55,8 @@ export default function BottomNav({ items }: Props) {
                 style={[s.avatar, active && s.avatarActive]}
               />
             ) : (
-              <item.icon size={18} color={active ? Colors.accent : Colors.t3} strokeWidth={2} />
+              <View><item.icon size={18} color={active ? Colors.accent : Colors.t3} strokeWidth={2} />
+                {item.match === "/alerts" && unread > 0 && <View style={{ position: "absolute", top: -4, right: -9, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: "#E5484D", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}><Text style={{ color: "#fff", fontSize: 10.5, fontWeight: "900" }}>{unread > 9 ? "9+" : unread}</Text></View>}</View>
             )}
             <Text style={[s.label, active && s.labelActive]} numberOfLines={1}>{item.label}</Text>
             {active && <View style={s.indicator} />}

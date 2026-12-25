@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
-import { Bell, CheckCircle2, Clock, Ticket, Car, Info } from "lucide-react-native";
+import { Bell, CheckCircle2, Clock, Ticket, Car, Info, Megaphone } from "lucide-react-native";
 import { useStrings } from "../../hooks/useStrings";
 import { Colors } from "../../constants/colors";
 import { AlertsAPI, AlertRow } from "../../services/alerts";
 import PassengerBottomNav from "../../components/PassengerBottomNav";
+import { openAnnouncement } from "../../services/announce";
 
 // Localize known passenger alert kinds; fall back to the stored title/body.
 function present(a: AlertRow, t: (k: string) => string): { title: string; body: string; Icon: any; tint: string } {
@@ -15,6 +16,7 @@ function present(a: AlertRow, t: (k: string) => string): { title: string; body: 
     case "driver_accepted":  return { title: t("alDriverAcceptedT"),  body: t("alDriverAcceptedB"),  Icon: CheckCircle2, tint: Colors.green };
     case "hold_warning":     return { title: t("alHoldWarnT"),        body: a.body || t("alHoldWarnB"), Icon: Clock, tint: Colors.yellow };
     case "slot_open":        return { title: a.title, body: a.body, Icon: Car, tint: Colors.accentP };
+    case "announce":         return { title: a.title, body: a.body, Icon: Megaphone, tint: "#FF8A1A" };
     default:                 return { title: a.title, body: a.body, Icon: Info, tint: Colors.t2 };
   }
 }
@@ -63,7 +65,7 @@ export default function AlertsScreen() {
             const unread = !a.read_at;
             const Icon = p.Icon;
             return (
-              <View key={a.id} style={[s.row, unread && s.rowUnread]}>
+              <TouchableOpacity key={a.id} disabled={a.kind !== "announce"} onPress={openAnnouncement} activeOpacity={0.8} style={[s.row, unread && s.rowUnread]}>
                 <View style={[s.iconWrap, { backgroundColor: p.tint + "22" }]}><Icon size={18} color={p.tint} strokeWidth={2.2} /></View>
                 <View style={{ flex: 1 }}>
                   <View style={s.rowTop}>
@@ -73,7 +75,7 @@ export default function AlertsScreen() {
                   <Text style={s.rowBody}>{p.body}</Text>
                 </View>
                 {unread && <View style={s.dot} />}
-              </View>
+              </TouchableOpacity>
             );
           })}
         </ScrollView>

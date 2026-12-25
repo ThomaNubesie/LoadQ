@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Stack, router } from "expo-router";
 import * as Updates from "expo-updates";
 import { whenRouted } from "../services/bootNav";
+import AnnouncementGate from "../components/AnnouncementGate";
+import { openAnnouncement, fetchMine } from "../services/announce";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
@@ -188,10 +190,10 @@ export default function RootLayout() {
       }).catch(() => {});
     };
     safe(() => { supabase.rpc("loadq_diag_boot", { p_payload: upd() }).then(() => {}, () => {}); });
-    // 2026-12-25: notifications carry a badge count on the app icon; opening the app clears it.
-    const clearBadge = () => safe(() => { Notifications.setBadgeCountAsync(0).catch(() => {}); });
-    clearBadge();
-    const badgeSub = AppState.addEventListener("change", (st) => { if (st === "active") clearBadge(); });
+    // 2026-12-25: the app-icon badge = unread alerts (announcements stay counted until « Marquer comme lu »).
+    const syncBadge = () => safe(() => { fetchMine().catch(() => {}); });
+    syncBadge();
+    const badgeSub = AppState.addEventListener("change", (st) => { if (st === "active") syncBadge(); });
     const handled = new Set<string>();
     const go = (resp: Notifications.NotificationResponse | null) => {
       if (!resp) return;
@@ -230,11 +232,8 @@ export default function RootLayout() {
         // every kind of notification opens its own screen; only plain alerts fall through to Alerts.
         const d = (data ?? {}) as Record<string, any>;
         // 2026-12-25: a broadcast (new lot, announcement) opens the announcement screen in both apps.
-        if (d.kind === "announce" || d.kind === "new_lot" || d.type === "announce") {
-          const params: Record<string, string> = {};
-          for (const k of ["kind", "image", "title_fr", "title_en", "body_fr", "body_en", "link", "link_fr", "link_en"]) if (d[k]) params[k] = String(d[k]);
-          router.push({ pathname: "/announcement", params } as never); return;
-        }
+        // the announcement opens as a window over the current screen (components/AnnouncementGate)
+        if (d.kind === "announce" || d.kind === "new_lot" || d.type === "announce") { openAnnouncement(); return; }
         if (!d.route) {
           const typ = String(d.type ?? d.kind ?? d.screen ?? "");
           if (typ === "new_review") { router.push({ pathname: "/(app)/profile", params: { focus: "reviews" } } as never); return; }
@@ -293,6 +292,7 @@ export default function RootLayout() {
           <Stack.Screen name="announcement" />
         </Stack>
         <WhatsNew />
+        <AnnouncementGate />
       </SafeAreaProvider>
     </StripeProvider>
   );

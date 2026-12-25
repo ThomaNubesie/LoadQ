@@ -5,6 +5,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useStrings } from "../../hooks/useStrings";
 import { Colors } from "../../constants/colors";
 import BottomNav from "../../components/BottomNav";
+import { openAnnouncement } from "../../services/announce";
 import { AlertsAPI, AlertRow } from "../../services/alerts";
 import { ArrowLeft, Bell, CircleCheckBig, Timer, MessageSquare, Car, Moon, AlarmClock, Hourglass, Smile, Megaphone } from "lucide-react-native";
 
@@ -109,14 +110,15 @@ export default function AlertsScreen() {
             setTimeout(() => { try { listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.3 }); } catch { /* ignore */ } }, 450);
           }}
           renderItem={({ item }) => (
-            <View style={[s.row, !item.read_at && s.rowUnread, item.id === highlightId && s.rowFocus]}>
+            <TouchableOpacity disabled={item.kind !== "announce"} onPress={openAnnouncement} activeOpacity={0.8}
+              style={[s.row, !item.read_at && s.rowUnread, item.id === highlightId && s.rowFocus]}>
               <AlertIcon kind={item.kind} />
               <View style={{ flex:1 }}>
                 <Text style={s.rowTitle}>{item.title}</Text>
                 <Text style={s.rowBody}>{flagBody(item.body)}</Text>
                 <Text style={s.rowTime}>{timeAgo(item.created_at)}</Text>
               </View>
-            </View>
+            </TouchableOpacity>
           )}
         />
       )}

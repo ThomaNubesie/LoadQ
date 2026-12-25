@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { alertsChanged } from "./announce";
 
 export interface AlertRow {
   id: string;
@@ -44,6 +45,8 @@ export const AlertsAPI = {
       .from("alerts")
       .update({ read_at: new Date().toISOString() })
       .eq("user_id", user.id)
-      .is("read_at", null);
+      .is("read_at", null)
+      .neq("kind", "announce");   // 2026-12-25: an announcement is read only with « Marquer comme lu »
+    alertsChanged();
   },
 };
