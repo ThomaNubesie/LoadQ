@@ -197,6 +197,12 @@ export default function RootLayout() {
         // 2026-12-20 (Thomas: "each notification should have a route, excluding regular alerts"):
         // every kind of notification opens its own screen; only plain alerts fall through to Alerts.
         const d = (data ?? {}) as Record<string, any>;
+        // 2026-12-25: a broadcast (new lot, announcement) opens the announcement screen in both apps.
+        if (d.kind === "announce" || d.kind === "new_lot" || d.type === "announce") {
+          const params: Record<string, string> = {};
+          for (const k of ["kind", "image", "title_fr", "title_en", "body_fr", "body_en", "link", "link_fr", "link_en"]) if (d[k]) params[k] = String(d[k]);
+          router.push({ pathname: "/announcement", params } as never); return;
+        }
         if (!d.route) {
           const typ = String(d.type ?? d.kind ?? d.screen ?? "");
           if (typ === "new_review") { router.push({ pathname: "/(app)/profile", params: { focus: "reviews" } } as never); return; }
@@ -252,6 +258,7 @@ export default function RootLayout() {
           <Stack.Screen name="(app)" />
           <Stack.Screen name="(admin)" />
           <Stack.Screen name="ref/[id]" />
+          <Stack.Screen name="announcement" />
         </Stack>
         <WhatsNew />
       </SafeAreaProvider>
