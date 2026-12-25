@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Stack, router } from "expo-router";
+import * as Updates from "expo-updates";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { View, Text, AppState } from "react-native";
+import { View, Text, AppState, Platform } from "react-native";
 import { SessionAPI } from "../services/session";
 import { StripeProvider } from "@stripe/stripe-react-native";
 import { initLang } from "../hooks/useStrings";
@@ -176,9 +177,19 @@ export default function RootLayout() {
   useEffect(() => {
     if (!ready) return;
     let sub: { remove: () => void } | null = null;
+    // 2026-12-25 diagnostics: which OTA update is running, and what each tap carried (loadq_client_diag).
+    const upd = () => ({ update_id: Updates.updateId ?? null, runtime: Updates.runtimeVersion ?? null, channel: Updates.channel ?? null,
+                         created_at: Updates.createdAt ? Updates.createdAt.toISOString() : null, embedded: Updates.isEmbeddedLaunch, platform: Platform.OS });
+    const diag = (kind: string, payload: Record<string, unknown>) => {
+      supabase.auth.getUser().then(({ data: u }) => {
+        if (u.user?.id) supabase.from("loadq_client_diag").insert({ user_id: u.user.id, kind, payload: { ...payload, ...upd() } }).then(() => {}, () => {});
+      }).catch(() => {});
+    };
+    safe(() => { supabase.rpc("loadq_diag_boot", { p_payload: upd() }).then(() => {}, () => {}); });
     const go = (resp: Notifications.NotificationResponse | null) => {
       if (!resp) return;
       const data = resp.notification.request.content.data as { route?: string; alertRef?: string; type?: string; offer_id?: string } | undefined;
+      diag("push_tap", { data: (data ?? null) as unknown, action: resp.actionIdentifier });
       try {
         // A7 dispatch: a ride offer opens the accept/decline screen directly.
         if (data?.type === "ride_offer") {
@@ -221,7 +232,7 @@ export default function RootLayout() {
         }
         const pathname = d.route ?? "/(app)/alerts";
         router.push((d.alertRef ? { pathname, params: { focus: String(d.alertRef) } } : pathname) as never);
-      } catch { /* not signed in / bad route */ }
+      } catch (e) { diag("push_route_error", { error: String((e as Error)?.message ?? e), data: (data ?? null) as unknown }); }
     };
     safe(() => {
       sub = Notifications.addNotificationResponseReceivedListener(go);
