@@ -8,7 +8,7 @@ import { Navigation } from "lucide-react-native";
 import { supabase } from "../services/supabase";
 import { Colors } from "../constants/colors";
 import { getCurrentLang } from "../hooks/useStrings";
-import { Announcement, fetchMine, markRead, onOpenAnnouncement } from "../services/announce";
+import { Announcement, fetchMine, fetchOne, markRead, onOpenAnnouncement } from "../services/announce";
 
 const ORANGE = "#FF8A1A";
 
@@ -33,7 +33,7 @@ export default function AnnouncementGate() {
   useEffect(() => {
     const t = setTimeout(() => check(false), 1800);   // after the start-up redirect has settled
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") { later.current.clear(); check(false); } });
-    const off = onOpenAnnouncement(() => check(true));
+    const off = onOpenAnnouncement((id) => { if (id) fetchOne(id).then((it) => { if (it) setItem(it); }).catch(() => {}); else check(true); });
     return () => { clearTimeout(t); sub.remove(); off(); };
   }, [check]);
 
@@ -62,6 +62,12 @@ export default function AnnouncementGate() {
                 <TouchableOpacity style={s.btn} onPress={() => Linking.openURL(item.link!)} activeOpacity={0.85}>
                   <Navigation size={17} color="#fff" /><Text style={s.btnT}>{linkLabel}</Text>
                 </TouchableOpacity>)}
+              {item.read_at ? (
+                // already read (opened again from Alerts): just close
+                <TouchableOpacity style={[s.ghost, { marginTop: 10 }]} onPress={() => setItem(null)} activeOpacity={0.85}>
+                  <Text style={s.ghostT}>{fr ? "Fermer" : "Close"}</Text>
+                </TouchableOpacity>
+              ) : (
               <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
                 <TouchableOpacity style={[s.ghost, { flex: 1 }]} onPress={close} activeOpacity={0.85}>
                   <Text style={s.ghostT}>{fr ? "Plus tard" : "Later"}</Text>
@@ -69,7 +75,7 @@ export default function AnnouncementGate() {
                 <TouchableOpacity style={[s.dark, { flex: 1 }]} onPress={read} activeOpacity={0.85}>
                   <Text style={s.darkT}>{fr ? "Marquer comme lu" : "Mark as read"}</Text>
                 </TouchableOpacity>
-              </View>
+              </View>)}
             </View>
           </ScrollView>
           {contentH > boxH + 4 && boxH > 0 && (() => {

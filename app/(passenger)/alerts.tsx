@@ -65,7 +65,7 @@ export default function AlertsScreen() {
             const unread = !a.read_at;
             const Icon = p.Icon;
             return (
-              <TouchableOpacity key={a.id} disabled={a.kind !== "announce"} onPress={openAnnouncement} activeOpacity={0.8} style={[s.row, unread && s.rowUnread]}>
+              <TouchableOpacity key={a.id} disabled={a.kind !== "announce"} onPress={() => openAnnouncement(a.id)} activeOpacity={0.8} style={[s.row, unread && s.rowUnread]}>
                 <View style={[s.iconWrap, { backgroundColor: p.tint + "22" }]}><Icon size={18} color={p.tint} strokeWidth={2.2} /></View>
                 <View style={{ flex: 1 }}>
                   <View style={s.rowTop}>

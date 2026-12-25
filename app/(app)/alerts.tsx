@@ -110,7 +110,7 @@ export default function AlertsScreen() {
             setTimeout(() => { try { listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.3 }); } catch { /* ignore */ } }, 450);
           }}
           renderItem={({ item }) => (
-            <TouchableOpacity disabled={item.kind !== "announce"} onPress={openAnnouncement} activeOpacity={0.8}
+            <TouchableOpacity disabled={item.kind !== "announce"} onPress={() => openAnnouncement(item.id)} activeOpacity={0.8}
               style={[s.row, !item.read_at && s.rowUnread, item.id === highlightId && s.rowFocus]}>
               <AlertIcon kind={item.kind} />
               <View style={{ flex:1 }}>
