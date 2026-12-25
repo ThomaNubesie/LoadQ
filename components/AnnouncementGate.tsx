@@ -15,6 +15,10 @@ const ORANGE = "#FF8A1A";
 export default function AnnouncementGate() {
   const [item, setItem] = useState<Announcement | null>(null);
   const later = useRef<Set<string>>(new Set());   // « Plus tard » this session
+  // visible scroll bar (Thomas, 2026-12-25: "if it is scrollable … always put a scrollable bar")
+  const [boxH, setBoxH] = useState(0);
+  const [contentH, setContentH] = useState(0);
+  const [scrollY, setScrollY] = useState(0);
   const { width, height } = useWindowDimensions();
   const fr = getCurrentLang() === "fr";
 
@@ -45,7 +49,11 @@ export default function AnnouncementGate() {
     <Modal visible transparent animationType="fade" onRequestClose={close}>
       <View style={s.back}>
         <View style={[s.card, { maxHeight: height * 0.9 }]}>
-          <ScrollView contentContainerStyle={{ padding: 16, alignItems: "center" }}>
+          <ScrollView contentContainerStyle={{ padding: 16, alignItems: "center" }}
+            showsVerticalScrollIndicator={false} scrollEventThrottle={16}
+            onLayout={(e) => setBoxH(e.nativeEvent.layout.height)}
+            onContentSizeChange={(_w, h) => setContentH(h)}
+            onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)}>
             {!!item.image && <Image source={{ uri: item.image }} style={{ width: imgW, height: imgW * 1.25, borderRadius: 14 }} resizeMode="cover" />}
             <View style={{ width: imgW, marginTop: 14 }}>
               {!!title && <Text style={s.title}>{title}</Text>}
@@ -64,6 +72,15 @@ export default function AnnouncementGate() {
               </View>
             </View>
           </ScrollView>
+          {contentH > boxH + 4 && boxH > 0 && (() => {
+            const track = boxH - 16;
+            const thumb = Math.max(36, track * (boxH / contentH));
+            const top = 8 + (track - thumb) * Math.min(1, Math.max(0, scrollY / (contentH - boxH)));
+            return (
+              <View pointerEvents="none" style={{ position: "absolute", right: 4, top: 8, bottom: 8, width: 5, borderRadius: 3, backgroundColor: "rgba(127,127,127,.18)" }}>
+                <View style={{ position: "absolute", left: 0, right: 0, top: top - 8, height: thumb, borderRadius: 3, backgroundColor: "rgba(127,127,127,.65)" }} />
+              </View>);
+          })()}
         </View>
       </View>
     </Modal>
