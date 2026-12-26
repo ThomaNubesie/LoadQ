@@ -27,7 +27,7 @@ type Doc = {
   fr_is_translation: boolean | null; en_is_translation: boolean | null;
   legend_hl_fr: string | null; legend_hl_en: string | null; legend_cd_fr: string | null; legend_cd_en: string | null;
   tag_hl_fr: string | null; tag_hl_en: string | null; tag_cd_fr: string | null; tag_cd_en: string | null;
-  url: string | null; url_label_fr: string | null; url_label_en: string | null;
+  url: string | null; url_fr: string | null; url_en: string | null; url_label_fr: string | null; url_label_en: string | null;
 };
 
 const HL_BG = "rgba(255,138,26,.28)";
@@ -107,6 +107,7 @@ export default function LicensingScreen() {
         { timeZone: "America/Toronto", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })
     : null;
   const isEmail = !!cur?.from_name;
+  const link = cur ? (pick(cur.url_fr, cur.url_en) || cur.url) : null;   // the file in the driver's language, if any
 
   // which text to show: own language, else the other official version (with a note), else the old plain body
   const own = cur ? (fr ? cur.body_fr : cur.body_en) : null;
@@ -217,8 +218,8 @@ export default function LicensingScreen() {
               </View>
             </View>)}
 
-          {!!cur?.url && (
-            <TouchableOpacity style={s.btn} onPress={() => Linking.openURL(cur.url!)} activeOpacity={0.85}>
+          {!!link && (
+            <TouchableOpacity style={s.btn} onPress={() => Linking.openURL(link)} activeOpacity={0.85}>
               <ExternalLink size={17} color={Colors.accentText} />
               <Text style={s.btnT}>{linkLabel}</Text>
             </TouchableOpacity>)}
