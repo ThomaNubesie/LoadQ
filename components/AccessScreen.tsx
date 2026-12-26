@@ -228,6 +228,8 @@ export function AccessCard({ onPress }: { onPress: () => void }) {
   const label = !m ? "…" : m.state === "suspended" ? (fr ? "Suspendu" : "Suspended")
     : m.state === "grace" ? (fr ? "En retard" : "Overdue") : m.state === "due_soon" ? (fr ? "À renouveler" : "Renew soon")
     : m.state === "waived" ? (fr ? "Exempté" : "Exempt") : (fr ? "Actif" : "Active");
+  // Hidden until Thomas says to display it (server switch access_card_visible), and while loading.
+  if (!m || !m.show_card) return null;
   const col = !m ? Colors.t3 : m.state === "suspended" ? Colors.red : m.state === "grace" || m.state === "due_soon" ? Colors.accentWarm : Colors.green;
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={c.card}>

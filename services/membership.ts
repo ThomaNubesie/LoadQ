@@ -6,7 +6,7 @@ import { supabase } from "./supabase";
 
 export type MembershipState = "active" | "due_soon" | "grace" | "suspended" | "waived";
 export type Membership = {
-  ok: boolean; enforced: boolean; is_lead: boolean; state: MembershipState;
+  ok: boolean; enforced: boolean; is_lead: boolean; show_card?: boolean; state: MembershipState;
   paid_until: string; free_until: string | null; suspends_on: string | null; days_left: number; starts_on: string;
   fee_cents: number; tax_cents: number; total_cents: number;
   reference: string; interac_to: string | null; interac_name: string | null;
