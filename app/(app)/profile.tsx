@@ -25,7 +25,7 @@ import BottomNav from "../../components/BottomNav";
 import VerifiedBadge from "../../components/VerifiedBadge";
 import ThemePicker from "../../components/ThemePicker";
 import { ReviewsAPI, Review } from "../../services/reviews";
-import { ScrollText, Star } from "lucide-react-native";
+import { ScrollText, Star, Landmark } from "lucide-react-native";
 import { ArrowLeft, CircleUserRound, ListOrdered, MessageSquare, Wrench, Users, Clock, Pencil, Gift, Map, Inbox, BookOpen, ArrowLeftRight, Wallet, FileCheck, Navigation, Dices } from "lucide-react-native";
 
 export default function ProfileScreen() {
@@ -329,6 +329,13 @@ export default function ProfileScreen() {
           <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
             <ScrollText size={16} color={Colors.t1} strokeWidth={2} />
             <Text style={s.historyBtnText}>{lang === "fr" ? "Règlement" : "Rules"}</Text>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={s.historyBtn} onPress={() => router.push("/(app)/licensing" as any)} activeOpacity={0.85}>
+          <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
+            <Landmark size={16} color={Colors.t1} strokeWidth={2} />
+            <Text style={s.historyBtnText}>{lang === "fr" ? "Permis et lois" : "Licensing"}</Text>
           </View>
         </TouchableOpacity>
 

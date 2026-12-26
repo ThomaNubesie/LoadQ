@@ -62,6 +62,7 @@ export default function AppLayout() {
       <Stack.Screen name="admin-team" />
       <Stack.Screen name="admin-reviews" />
       <Stack.Screen name="rules" />
+      <Stack.Screen name="licensing" />
     </Stack>
       </View>
       </View>
