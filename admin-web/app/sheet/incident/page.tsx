@@ -40,7 +40,7 @@ type Recent = {
 };
 
 const ZONE = "ottawa-universal-grocery";
-const DEFAULT_LOCATION = "140, rue George, Ottawa (Ontario)";
+const DEFAULT_LOCATION = "360, rue St Patrick, Ottawa (Ontario)";
 
 // ── Vehicle / driver pickers (2026-11-29: "cars, models, colours, description of driver, number of
 // passengers should all be selectable"). Lists follow what is actually seen at the lots

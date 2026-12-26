@@ -66,7 +66,7 @@ export function RafflePanel({ onClose }: { onClose: () => void }) {
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: "1px solid #E3E6EB" }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 17, fontWeight: 800 }}>Tirage — secours tablette</div>
-            <div style={{ fontSize: 12.5, color: "#4A5260" }}>Pour un chauffeur présent dont l&apos;app ne marche pas · Universal Grocery</div>
+            <div style={{ fontSize: 12.5, color: "#4A5260" }}>Pour un chauffeur présent dont l&apos;app ne marche pas · 360 St Patrick</div>
           </div>
           <span onClick={onClose} style={{ cursor: "pointer", color: "#8A909C", padding: 4 }}><X size={20} /></span>
         </div>

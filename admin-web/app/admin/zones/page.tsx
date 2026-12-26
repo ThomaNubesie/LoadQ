@@ -97,11 +97,11 @@ export default function ZonesPage() {
         <div className="grid2">
           <div>
             <label className="label">Name</label>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Universal Grocery" />
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 360 St Patrick" />
           </div>
           <div>
             <label className="label">Address</label>
-            <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="140 George St, Ottawa, ON" />
+            <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="360 St Patrick St, Ottawa, ON" />
           </div>
         </div>
 
