@@ -517,6 +517,9 @@ function Sheet({ theme, setTheme }: { theme: ThemeName; setTheme: (t: ThemeName)
           <Link href="/rules" style={{ textDecoration: "none", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
             Règlement
           </Link>
+          <Link href="/sheet/acces" style={{ textDecoration: "none", color: "#8A909C", fontSize: 13.5, fontWeight: 700, padding: "7px 12px", borderRadius: 9, background: "rgba(255,255,255,.08)" }}>
+            Abonnements
+          </Link>
           {/* History with « Annuler » — principal admin only (2026-12-08). */}
           {raffle.l?.is_lead && line && (
             <span onClick={() => setHistOpen(true)} title="Historique des actions — annuler"
