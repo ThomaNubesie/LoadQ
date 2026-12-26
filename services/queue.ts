@@ -71,7 +71,7 @@ export const QueueAPI = {
 
     const entitled = await DriversAPI.hasActiveSubscription();
     if (!entitled) {
-      return { ok: false, reason: "Your subscription is inactive. Subscribe or restore to join the queue." };
+      return { ok: false, reason: "Accès suspendu : payez votre mois dans Profil → Mon accès. / Access suspended: pay your month in Profile → My access." };
     }
     return { ok: true };
   },

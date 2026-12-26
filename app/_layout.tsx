@@ -236,6 +236,7 @@ export default function RootLayout() {
         if (d.kind === "announce" || d.kind === "new_lot" || d.type === "announce") { openAnnouncement(); return; }
         if (!d.route) {
           const typ = String(d.type ?? d.kind ?? d.screen ?? "");
+          if (typ === "access") { router.push("/(app)/access" as never); return; }   // payment reminders + receipts (2026-12-26)
           if (typ === "new_review") { router.push({ pathname: "/(app)/profile", params: { focus: "reviews" } } as never); return; }
           if (typ === "doc_rejected" || typ === "doc_expiring") { router.push("/(app)/verification" as never); return; }
           if (typ === "raffle") { router.push("/(app)/raffle" as never); return; }

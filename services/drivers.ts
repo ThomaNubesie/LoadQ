@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { Driver, Vehicle, VehicleType } from "../constants/types";
 import { getSeatsForType, getSeatsForModel } from "../constants/vehicles";
 import { BillingAPI } from "./billing";
+import { MembershipAPI } from "./membership";
 
 export const DriversAPI = {
   async getMe(): Promise<Driver | null> {
@@ -92,6 +93,12 @@ export const DriversAPI = {
   },
 
   async hasActiveSubscription(): Promise<boolean> {
+    // 2026-12-26: from 2027-01-01 the monthly access ($100 + tax) decides, read from the database.
+    // Before that (enforced = false) or offline, the older rules below still apply.
+    try {
+      const access = await MembershipAPI.hasAccess();
+      if (access !== null) return access;
+    } catch { /* fall through */ }
     const driver = await DriversAPI.getMe();
     if (!driver) return false;
     const now = Date.now();

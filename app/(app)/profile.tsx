@@ -26,6 +26,7 @@ import VerifiedBadge from "../../components/VerifiedBadge";
 import ThemePicker from "../../components/ThemePicker";
 import { ReviewsAPI, Review } from "../../services/reviews";
 import { ScrollText, Star, Landmark } from "lucide-react-native";
+import { AccessCard } from "../../components/AccessScreen";
 import { ArrowLeft, CircleUserRound, ListOrdered, MessageSquare, Wrench, Users, Clock, Pencil, Gift, Map, Inbox, BookOpen, ArrowLeftRight, Wallet, FileCheck, Navigation, Dices } from "lucide-react-native";
 
 export default function ProfileScreen() {
@@ -203,19 +204,8 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Subscription */}
-        <View style={s.card}>
-          <View style={s.cardRow}>
-            <Text style={s.cardTitle}>{t.subscriptionTitle}</Text>
-            <View style={[s.badge, { backgroundColor:subColor+"20", borderColor:subColor+"40" }]}>
-              <Text style={[s.badgeText, { color:subColor }]}>{subLabel}</Text>
-            </View>
-          </View>
-          <Text style={s.cardSub}>{driver?.subscription_plan === "annual" ? t.annual : t.monthly} {t.planSuffix}</Text>
-          {driver?.subscription_ends_at && (
-            <Text style={s.cardNote}>{t.renewsOn} {new Date(driver.subscription_ends_at).toLocaleDateString()}</Text>
-          )}
-        </View>
+        {/* Monthly access ($100 + tax), 2026-12-26 — replaces the old subscription card */}
+        <AccessCard onPress={() => router.push("/(app)/access" as any)} />
 
         {/* Verification — DL, insurance, registration. Uses real document status
             (not the legacy verified flag) so existing accounts still get prompted. */}
