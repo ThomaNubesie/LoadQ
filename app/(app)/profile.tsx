@@ -323,7 +323,7 @@ export default function ProfileScreen() {
           ))}
         </View>
 
-        <View style={{ marginTop: 18 }}><ThemePicker /></View>
+        <View style={{ marginTop: 18, marginBottom: 16 }}><ThemePicker /></View>
 
         <TouchableOpacity style={s.historyBtn} onPress={() => router.push("/(app)/rules" as any)} activeOpacity={0.85}>
           <View style={{ flexDirection:"row", alignItems:"center", gap:6 }}>
