@@ -120,7 +120,7 @@ export default function BoardScreen() {
   );
 
   // Resolve the rider's home city via GPS → nearest zone; default to the busiest
-  // zone in that city. Falls back to Ottawa / Universal Grocery.
+  // zone in that city. Falls back to Ottawa / 360 St Patrick (zone ottawa-universal-grocery).
   const resolveHome = useCallback(async () => {
     const fallbackZone = zones.find(z => z.id === DEFAULT_ZONE_ID) ?? zones[0] ?? null;
     // 8s was not enough for a cold fix indoors, and the fallback is silent — the

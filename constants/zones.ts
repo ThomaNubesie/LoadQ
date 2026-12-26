@@ -26,7 +26,7 @@ export const REGIONS: Region[] = [
 ];
 
 export const INITIAL_ZONES: ZoneRow[] = [
-  { id: "ottawa-george",        name: "140 George Street",            region: "ottawa",   address: "140 George St, Ottawa, ON",            latitude: 45.4268, longitude: -75.6910, radius_meters: 100, timezone: "America/Toronto", is_active: true },
+  { id: "ottawa-universal-grocery", name: "360 St Patrick",           region: "ottawa",   address: "360 St Patrick St, Ottawa, ON K1N 7L5", latitude: 45.4320643, longitude: -75.6891451, radius_meters: 300, timezone: "America/Toronto", is_active: true },
   { id: "gatineau-mcdo",        name: "McDonald's Saint-Raymond",     region: "gatineau", address: "Boul. Saint-Raymond, Gatineau, QC",    latitude: 45.4785, longitude: -75.7456, radius_meters:  80, timezone: "America/Toronto", is_active: true },
   { id: "montreal-jean-talon",  name: "5300 Jean-Talon Ouest",        region: "montreal", address: "5300 Rue Jean-Talon O, Montréal, QC",  latitude: 45.5025, longitude: -73.6631, radius_meters: 100, timezone: "America/Toronto", is_active: true },
   { id: "montreal-berri",       name: "Berri-UQAM — Sainte-Catherine",region: "montreal", address: "Rue Sainte-Catherine E, Montréal, QC", latitude: 45.5167, longitude: -73.5673, radius_meters: 100, timezone: "America/Toronto", is_active: true },

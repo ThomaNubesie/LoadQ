@@ -12,7 +12,7 @@ export default function AppLayout() {
   useDeliveryTracking();
 
   // Raffle-only mode: while the raffle runs, every driver screen except the raffle (and, for
-  // admins, the raffle control) goes to the raffle. When it closes, open the Universal Grocery
+  // admins, the raffle control) goes to the raffle. When it closes, open the Ottawa lot (360 St Patrick, id ottawa-universal-grocery)
   // board — the line is open from then on.
   const { locked, isAdmin } = useRaffleLock();
   const pathname = usePathname();
@@ -25,7 +25,7 @@ export default function AppLayout() {
       if (!allowed) router.replace("/(app)/raffle" as never);
     } else if (wasLocked.current) {
       wasLocked.current = false;
-      router.replace({ pathname: "/(app)/queue", params: { zoneId: "ottawa-universal-grocery", zoneName: "Universal Grocery" } } as never);
+      router.replace({ pathname: "/(app)/queue", params: { zoneId: "ottawa-universal-grocery", zoneName: "360 St Patrick" } } as never);
     }
   }, [locked, isAdmin, pathname]);
   return (

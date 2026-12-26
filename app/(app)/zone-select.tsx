@@ -65,7 +65,7 @@ export default function ZoneSelectScreen() {
   // the app, it should position them in the lot they are closest to and show the board
   // immediately"; "in Ottawa the default should be UG"). Once the location attempt is done:
   //   1. inside exactly one lot            → that lot
-  //   2. in Ottawa, or no location at all  → Universal Grocery
+  //   2. in Ottawa, or no location at all  → the Ottawa lot (360 St Patrick since 2026-12-25)
   //   3. anywhere else                     → the nearest lot
   // Watching only — they still tap Join on the board. Only on the session's first
   // zone-select, so "change zone" from the menus still shows this list.

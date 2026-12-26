@@ -184,10 +184,10 @@ export default function AdminZonesScreen() {
         <Text style={s.section}>NEW ZONE</Text>
 
         <Text style={s.label}>NAME</Text>
-        <TextInput style={s.input} value={name} onChangeText={setName} placeholder="e.g. 140 George Street" placeholderTextColor={Colors.t3} />
+        <TextInput style={s.input} value={name} onChangeText={setName} placeholder="e.g. 360 St Patrick" placeholderTextColor={Colors.t3} />
 
         <Text style={s.label}>ADDRESS</Text>
-        <TextInput style={s.input} value={address} onChangeText={setAddress} placeholder="140 George St, Ottawa, ON K1N 5T6" placeholderTextColor={Colors.t3} />
+        <TextInput style={s.input} value={address} onChangeText={setAddress} placeholder="360 St Patrick St, Ottawa, ON K1N 7L5" placeholderTextColor={Colors.t3} />
 
         <Text style={s.label}>REGION</Text>
         <View style={s.chipsRow}>
