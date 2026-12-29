@@ -16,7 +16,7 @@ import { Wordmark } from "@/components/Brand";
 import { ask, askPrompt } from "@/components/Ask";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { X, CreditCard, Smartphone, UserRound, Check, Trash2, Copy, Banknote, MessageSquare } from "lucide-react";
+import { X, CreditCard, Smartphone, UserRound, Check, Trash2, Copy, Banknote, MessageSquare, Pencil } from "lucide-react";
 import SeatGlyph from "./SeatGlyph";
 import { BRAND_AZURE as AZURE } from "./Brand";
 
@@ -380,6 +380,37 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     if (!d?.ok) say(errText(d?.error), true); else say(`Place ${s.seat_no} libérée.`);
   };
 
+  // « Modifier » (2026-12-28, Thomas): fix a seat after it is entered — client, seat number, price,
+  // seats added to or removed from the same booking. Server: loadq_seat_edit / loadq_seat_group_add.
+  const [edit, setEdit] = useState<{ s: Seat; name: string; phone: string; email: string; no: string; price: string; add: number } | null>(null);
+  const openEdit = (s: Seat) => setEdit({ s, name: s.name ?? "", phone: s.phone ?? "", email: s.email ?? "", no: String(s.seat_no), price: "", add: 1 });
+  const saveEdit = async () => {
+    if (!edit) return;
+    const { s } = edit; const args: Record<string, unknown> = { p_seat: s.id };
+    if (edit.name.trim() !== (s.name ?? "")) { if (!edit.name.trim()) return say("Le nom ne peut pas être vide.", true); args.p_name = edit.name; }
+    if (edit.phone.trim() !== (s.phone ?? "")) { if (edit.phone.replace(/\D/g, "").length < 10) return say("Téléphone : 10 chiffres.", true); args.p_phone = edit.phone; }
+    if (edit.email.trim() !== (s.email ?? "")) {
+      if (edit.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(edit.email.trim())) return say("Courriel invalide.", true);
+      args.p_email = edit.email; }
+    if (Number(edit.no) !== s.seat_no) args.p_seat_no = Number(edit.no);
+    if (edit.price.trim()) {
+      const c = Math.round(parseFloat(edit.price.replace(",", ".")) * 100);
+      if (!Number.isFinite(c) || c < 0 || c > 100000) return say("Prix invalide.", true);
+      args.p_cents = c; }
+    if (Object.keys(args).length === 1) { setEdit(null); return; }
+    const d = await run(() => supabase.rpc("loadq_seat_edit", args).then((r) => r.data));
+    if (!d?.ok) return say(errText(d?.error), true);
+    setEdit(null);
+    say(`Modifié : ${(d.changed ?? []).join(", ")}${d.paid_skipped ? ` — ${d.paid_skipped} place(s) déjà payée(s) gardent leur prix` : ""}.`);
+  };
+  const addToBooking = async () => {
+    if (!edit) return;
+    const d = await run(() => supabase.rpc("loadq_seat_group_add", { p_seat: edit.s.id, p_count: edit.add }).then((r) => r.data));
+    if (!d?.ok) return say(errText(d?.error), true);
+    setEdit(null);
+    say(`${edit.add} place(s) ajoutée(s) à ${edit.s.name ?? "la réservation"} (n° ${(d.seat_nos ?? []).join(", ")}) — total ${money(d.booking_total_cents ?? 0)}, réf. ${d.reference}.`);
+  };
+
   // Choose Interac / Comptant for a seat that has no method yet (older seats, app bookings).
   const setIntent = async (s: Seat, m: "interac" | "cash") => {
     const d = await run(() => supabase.rpc("loadq_seat_set_intent", { p_ids: [s.id], p_intent: m }).then((r) => r.data));
@@ -594,6 +625,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                 {s.status === "paid" ? (
                   <span style={{ color: C.green, display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 800 }}>
                     <Check size={15} /> {money(s.fare_cents)}
+                    {!departed && <Mini C={C} label="Modifier" title="Modifier la place" onClick={() => openEdit(s)}><Pencil size={15} /></Mini>}
                   </span>
                 ) : (
                   <div style={{ display: "flex", gap: 6, alignItems: "stretch", flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto" }}>
@@ -609,6 +641,7 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
                     {!s.pay_intent && <>
                       <Mini C={C} label="→ Interac" title="Paiement prévu : Interac (le chauffeur encaisse en route)" onClick={() => setIntent(s, "interac")}><Smartphone size={15} /></Mini>
                     </>}
+                    <Mini C={C} label="Modifier" title="Modifier la place : client, n°, prix, places" onClick={() => openEdit(s)}><Pencil size={15} /></Mini>
                     <Mini C={C} label="Libérer" title="Libérer la place" danger onClick={() => release(s)}><Trash2 size={15} /></Mini>
                   </div>
                 )}
@@ -682,6 +715,63 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
         </div>
 
         {msg && <Note C={C} bad={msg.bad}>{msg.t}</Note>}
+
+        {edit && (() => {
+          const grp = seats.filter((x) => x.reference === edit.s.reference);
+          const free = (car?.capacity ?? 0) - seats.length;
+          const isPaid = edit.s.status === "paid";
+          const L = ({ children }: { children: React.ReactNode }) => <div style={{ fontSize: 11, fontWeight: 800, color: C.ink2, margin: "10px 0 5px" }}>{children}</div>;
+          return (
+          <div onClick={() => setEdit(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
+            <div onClick={(e) => e.stopPropagation()} style={{ background: C.sheet, color: C.ink, borderRadius: 14, width: "min(440px,94vw)", maxHeight: "92vh", overflowY: "auto", padding: "14px 16px" }}>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>Modifier la place {edit.s.seat_no} · Edit seat</div>
+              <div style={{ fontSize: 12.5, color: C.ink2, marginTop: 2 }}>
+                Réf. <code>{edit.s.reference}</code> · {grp.length} place{grp.length > 1 ? "s" : ""} dans cette réservation{isPaid ? " · payée" : ""}</div>
+
+              <L>CLIENT{grp.length > 1 ? " (toute la réservation)" : ""}</L>
+              <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="Nom · Name" style={inp(C)} />
+              <input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} placeholder="Téléphone · Phone" inputMode="tel" style={{ ...inp(C), marginTop: 7 }} />
+              <input value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} placeholder="Courriel · Email" inputMode="email" type="email" autoCapitalize="none" style={{ ...inp(C), marginTop: 7 }} />
+
+              <L>NUMÉRO DE PLACE · SEAT NUMBER</L>
+              <select value={edit.no} onChange={(e) => setEdit({ ...edit, no: e.target.value })} style={inp(C)}>
+                {Array.from({ length: car?.capacity ?? 0 }, (_, i) => i + 1).map((n) => {
+                  const o = byNo.get(n);
+                  return <option key={n} value={n}>Place {n}{o && o.id !== edit.s.id ? ` — échanger avec ${o.name ?? "place " + n}` : n === edit.s.seat_no ? " (actuelle)" : " — libre"}</option>;
+                })}
+              </select>
+
+              {canPrice && !isPaid && (<>
+                <L>PRIX PAR PLACE, AVANT TAXES{grp.length > 1 ? " (toute la réservation)" : ""}</L>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <input value={edit.price} onChange={(e) => setEdit({ ...edit, price: e.target.value })} inputMode="decimal" placeholder="inchangé"
+                    style={{ ...inp(C), width: 120, textAlign: "right", fontWeight: 800 }} />
+                  <span style={{ fontWeight: 700 }}>$</span>
+                  <span style={{ fontSize: 12.5, color: C.ink2 }}>actuel {money(edit.s.fare_cents)} taxes incl.{edit.price.trim() && taxRate ? ` → ${money(Math.round(parseFloat(edit.price.replace(",", ".")) * 100 * (1 + taxRate)))} + suppl.` : ""}</span>
+                </div></>)}
+              {isPaid && <div style={{ fontSize: 12, color: C.faint, marginTop: 8 }}>Place payée : le prix ne change plus (remboursement ou crédit si besoin).</div>}
+
+              <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+                <button disabled={busy} onClick={saveEdit} style={{ ...btn(C, "dark"), flex: 2 }}>Enregistrer · Save</button>
+                <button onClick={() => setEdit(null)} style={{ ...btn(C, "ghost"), flex: 1 }}>Annuler</button>
+              </div>
+
+              <L>AJOUTER DES PLACES À CETTE RÉSERVATION · ADD SEATS</L>
+              {free > 0 ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <button onClick={() => setEdit({ ...edit, add: Math.max(1, edit.add - 1) })} style={{ ...btn(C, "ghost"), padding: "8px 14px" }} disabled={edit.add <= 1}>−</button>
+                  <span style={{ minWidth: 24, textAlign: "center", fontSize: 18, fontWeight: 800 }}>{edit.add}</span>
+                  <button onClick={() => setEdit({ ...edit, add: Math.min(free, edit.add + 1) })} style={{ ...btn(C, "ghost"), padding: "8px 14px" }} disabled={edit.add >= free}>+</button>
+                  <button disabled={busy} onClick={addToBooking} style={{ ...btn(C, "dark"), flex: 1 }}>Ajouter {edit.add} · même prix</button>
+                </div>) : <div style={{ fontSize: 12.5, color: C.faint }}>Voiture pleine.</div>}
+
+              {!isPaid && (<>
+                <L>RETIRER CETTE PLACE · REMOVE THIS SEAT</L>
+                <button onClick={() => { const s = edit.s; setEdit(null); release(s); }} style={{ ...btn(C, "ghost"), width: "100%", color: C.red }}>
+                  Libérer la place {edit.s.seat_no}{grp.length > 1 ? ` (les ${grp.length - 1} autres restent)` : ""}</button></>)}
+            </div>
+          </div>);
+        })()}
 
         {relFor && (
           <div onClick={() => setRelFor(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
