@@ -31,7 +31,7 @@ const firstOf = (n?: string | null) => cap((n ?? "").trim().split(/\s+/)[0] ?? "
 let fonts: any = null;
 async function loadFonts() {
   if (fonts) return fonts;
-  const get = (w: number) => fetch(`https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-${w}-normal.woff`).then((r) => r.arrayBuffer());
+  const get = (w: number) => fetch(`https://cdn.jsdelivr.net/fontsource/fonts/inter@5.2.5/latin-${w}-normal.woff`).then((r) => r.arrayBuffer());
   const [a, b, c] = await Promise.all([get(500), get(700), get(900)]);
   fonts = [{ name: "Inter", data: a, weight: 500, style: "normal" }, { name: "Inter", data: b, weight: 700, style: "normal" },
            { name: "Inter", data: c, weight: 900, style: "normal" }];
