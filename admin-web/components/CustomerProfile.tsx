@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Contact } from "@/components/Contact";
+import { cleanEmail, isValidEmail, BAD_EMAIL } from "../lib/email";
 
 const INK = "#15171C", INK2 = "#4A5260", FAINT = "#8A909C", LINE = "#E3E6EB", GRID = "#F0F1F3";
 const money = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " $";
@@ -40,8 +41,10 @@ export function CustomerProfile({ id, initial, onClose, onSaved }: {
   useEffect(() => { if (cid) load(cid); }, [cid]);
 
   const save = async () => {
+    const em = cleanEmail(f.email);   // 2027-01-02: strip pasted "mailto:", refuse addresses that cannot receive mail
+    if (em && !isValidEmail(em)) return setMsg({ t: BAD_EMAIL, bad: true });
     setBusy(true); setMsg(null);
-    const { data } = await supabase.rpc("loadq_customer_save", { p_id: cid, p_name: f.name, p_phone: f.phone, p_email: f.email || null, p_notes: f.notes || null });
+    const { data } = await supabase.rpc("loadq_customer_save", { p_id: cid, p_name: f.name, p_phone: f.phone, p_email: em || null, p_notes: f.notes || null });
     setBusy(false);
     if (!data?.ok) {
       if (data?.error === "phone_exists" && data.id) { setMsg({ t: "Ce numéro est déjà un client — voici son profil." }); setEdit(false); setCid(data.id); return; }

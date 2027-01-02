@@ -19,6 +19,7 @@ import { supabase } from "@/lib/supabase";
 import { X, CreditCard, Smartphone, UserRound, Check, Trash2, Copy, Banknote, MessageSquare, Pencil } from "lucide-react";
 import SeatGlyph from "./SeatGlyph";
 import { BRAND_AZURE as AZURE } from "./Brand";
+import { cleanEmail, isValidEmail, BAD_EMAIL } from "../lib/email";
 
 export type Seat = {
   id: string; seat_no: number; name: string | null; phone: string | null;
@@ -228,12 +229,15 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
       if (!Number.isFinite(c) || c < 0 || c > 100000) return say("Prix invalide · Invalid price.", true);
       if (c !== disc.rate_cents) { disc.rate_cents = c; disc.tax_cents = hst(c); disc.estimate_cents = c + hst(c) + (disc.surcharge_cents ?? 0); disc.custom_price = true; }
     }
+    // 2027-01-02: clean pasted email links, refuse addresses that cannot receive mail
+    const em = cleanEmail(email), rem = kind === "parcel" ? cleanEmail(rEmail) : "";
+    if ((em && !isValidEmail(em)) || (rem && !isValidEmail(rem))) return say(BAD_EMAIL, true);
     // A parcel booked in the app: the client accepts the price they were shown there.
     const app = kind === "parcel" && appBooking ? appBooking : null;
     if (app) { disc.rate_cents = app.price_cents; disc.tax_cents = hst(app.price_cents); disc.estimate_cents = app.price_cents + hst(app.price_cents) + (disc.surcharge_cents ?? 0); disc.custom_price = false; disc.app_booking = app.code; }
     // 2026-12-24 (Thomas: "add surcharge to parcels"): parcels pay rate + HST + accessibility surcharge, like passengers.
     setPending({ seat_no: n, name: name.trim(), phone: phone.trim(), count, disclosure: disc,
-      kind, email: email.trim(), rName: rName.trim(), rPhone: rPhone.trim(), rEmail: kind === "parcel" ? rEmail.trim() : "", intent: payIntent,
+      kind, email: em, rName: rName.trim(), rPhone: rPhone.trim(), rEmail: rem, intent: payIntent,
       dropLot, dropAddr: dropAddr.trim(), payer, appCode: app?.code });
   };
 
@@ -389,9 +393,10 @@ export function SeatPanel({ entryId, driver, driverId, C, onClose, onChanged, on
     const { s } = edit; const args: Record<string, unknown> = { p_seat: s.id };
     if (edit.name.trim() !== (s.name ?? "")) { if (!edit.name.trim()) return say("Le nom ne peut pas être vide.", true); args.p_name = edit.name; }
     if (edit.phone.trim() !== (s.phone ?? "")) { if (edit.phone.replace(/\D/g, "").length < 10) return say("Téléphone : 10 chiffres.", true); args.p_phone = edit.phone; }
-    if (edit.email.trim() !== (s.email ?? "")) {
-      if (edit.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(edit.email.trim())) return say("Courriel invalide.", true);
-      args.p_email = edit.email; }
+    const em = cleanEmail(edit.email);
+    if (em !== (s.email ?? "")) {
+      if (em && !isValidEmail(em)) return say(BAD_EMAIL, true);
+      args.p_email = em; }
     if (Number(edit.no) !== s.seat_no) args.p_seat_no = Number(edit.no);
     if (edit.price.trim()) {
       const c = Math.round(parseFloat(edit.price.replace(",", ".")) * 100);
