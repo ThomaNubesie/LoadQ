@@ -3,7 +3,7 @@
 // notification is tapped, and from the Alerts list. « Plus tard » hides it until the next time the app opens;
 // « Marquer comme lu » marks it read (counters drop).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, View, Text, Image, ScrollView, TouchableOpacity, StyleSheet, Linking, AppState, useWindowDimensions } from "react-native";
+import { Modal, View, Text, Image, ScrollView, TouchableOpacity, StyleSheet, Linking, useWindowDimensions } from "react-native";
 import { Navigation } from "lucide-react-native";
 import { supabase } from "../services/supabase";
 import { Colors } from "../constants/colors";
@@ -30,12 +30,15 @@ export default function AnnouncementGate() {
     if (it && (force || !later.current.has(it.alert_id))) setItem(it);
   }, []);
 
+  // 2027-01-02 (Thomas): no window at start-up any more — an announcement waits in Alerts (with its count) until it is
+  // tapped, there or on the phone. Opening it marks it read, so the Alerts bell and the app-icon number drop at once.
   useEffect(() => {
-    const t = setTimeout(() => check(false), 1800);   // after the start-up redirect has settled
-    const sub = AppState.addEventListener("change", (st) => { if (st === "active") { later.current.clear(); check(false); } });
     const off = onOpenAnnouncement((id) => { if (id) fetchOne(id).then((it) => { if (it) setItem(it); }).catch(() => {}); else check(true); });
-    return () => { clearTimeout(t); sub.remove(); off(); };
+    return () => { off(); };
   }, [check]);
+  useEffect(() => {
+    if (item && !item.read_at) markRead(item.alert_id, item.key).catch(() => {});
+  }, [item]);
 
   if (!item) return null;
   const title = (fr ? item.title_fr : item.title_en) || item.title_fr || "";
@@ -43,7 +46,6 @@ export default function AnnouncementGate() {
   const linkLabel = (fr ? item.link_fr : item.link_en) || (fr ? "Ouvrir" : "Open");
   const imgW = Math.min(width - 64, 460);
   const close = () => { later.current.add(item.alert_id); setItem(null); };
-  const read = async () => { const id = item.alert_id; setItem(null); await markRead(id).catch(() => {}); };
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={close}>
@@ -62,20 +64,9 @@ export default function AnnouncementGate() {
                 <TouchableOpacity style={s.btn} onPress={() => Linking.openURL(item.link!)} activeOpacity={0.85}>
                   <Navigation size={17} color="#fff" /><Text style={s.btnT}>{linkLabel}</Text>
                 </TouchableOpacity>)}
-              {item.read_at ? (
-                // already read (opened again from Alerts): just close
-                <TouchableOpacity style={[s.ghost, { marginTop: 10 }]} onPress={() => setItem(null)} activeOpacity={0.85}>
-                  <Text style={s.ghostT}>{fr ? "Fermer" : "Close"}</Text>
-                </TouchableOpacity>
-              ) : (
-              <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
-                <TouchableOpacity style={[s.ghost, { flex: 1 }]} onPress={close} activeOpacity={0.85}>
-                  <Text style={s.ghostT}>{fr ? "Plus tard" : "Later"}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[s.dark, { flex: 1 }]} onPress={read} activeOpacity={0.85}>
-                  <Text style={s.darkT}>{fr ? "Marquer comme lu" : "Mark as read"}</Text>
-                </TouchableOpacity>
-              </View>)}
+              <TouchableOpacity style={[s.dark, { marginTop: 10 }]} onPress={close} activeOpacity={0.85}>
+                <Text style={s.darkT}>{fr ? "Fermer" : "Close"}</Text>
+              </TouchableOpacity>
             </View>
           </ScrollView>
           {contentH > boxH + 4 && boxH > 0 && (() => {

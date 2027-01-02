@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Bell, CheckCircle2, Clock, Ticket, Car, Info, Megaphone } from "lucide-react-native";
-import { useStrings } from "../../hooks/useStrings";
+import { useStrings, getCurrentLang } from "../../hooks/useStrings";
 import { Colors } from "../../constants/colors";
 import { AlertsAPI, AlertRow } from "../../services/alerts";
 import PassengerBottomNav from "../../components/PassengerBottomNav";
-import { openAnnouncement } from "../../services/announce";
+import { openAnnouncement, onAlertsChanged, markRead } from "../../services/announce";
 
 // Localize known passenger alert kinds; fall back to the stored title/body.
 function present(a: AlertRow, t: (k: string) => string): { title: string; body: string; Icon: any; tint: string } {
@@ -34,12 +34,27 @@ export default function AlertsScreen() {
   const [alerts, setAlerts]   = useState<AlertRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  // 2027-01-02 (Thomas): a tapped notification lands here with that alert highlighted; a tapped row stays highlighted
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const rowY = useRef<Record<string, number>>({});
+  const scrollRef = useRef<ScrollView>(null);
 
   const load = useCallback(async () => { setAlerts(await AlertsAPI.list()); }, []);
+  useEffect(() => onAlertsChanged(() => { AlertsAPI.list().then(setAlerts).catch(() => {}); }), []);
+  useEffect(() => {
+    if (!focus || alerts.length === 0) return;
+    const a = alerts.find(x => x.id === focus || x.ref === focus);
+    if (!a) return;
+    setHighlightId(a.id);
+    if (!a.read_at) markRead(a.id, a.ref).catch(() => {});   // arrived from its notification
+    const t1 = setTimeout(() => { const y = rowY.current[a.id]; if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true }); }, 350);
+    return () => clearTimeout(t1);
+  }, [focus, alerts]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    (async () => { await load(); if (active) setLoading(false); AlertsAPI.markAllRead().catch(() => {}); })();
+    (async () => { await load(); if (active) setLoading(false); })();
     return () => { active = false; };
   }, [load]));
 
@@ -49,7 +64,13 @@ export default function AlertsScreen() {
 
   return (
     <SafeAreaView style={s.screen} edges={["left", "right"]}>
-      <Text style={s.title}>{t("navAlerts")}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 16 }}>
+        <Text style={s.title}>{t("navAlerts")}</Text>
+        {alerts.some(a => !a.read_at) && (
+          <TouchableOpacity onPress={() => AlertsAPI.markAllRead().catch(() => {})} hitSlop={8}>
+            <Text style={{ color: Colors.accentP, fontWeight: "800", fontSize: 13 }}>{getCurrentLang() === "fr" ? "Tout lire" : "Read all"}</Text>
+          </TouchableOpacity>)}
+      </View>
       {loading ? (
         <View style={s.center}><ActivityIndicator color={Colors.accentP} /></View>
       ) : alerts.length === 0 ? (
@@ -58,14 +79,16 @@ export default function AlertsScreen() {
           <Text style={s.empty}>{t("noAlertsYet")}</Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 24 }}
+        <ScrollView ref={scrollRef} showsVerticalScrollIndicator persistentScrollbar contentContainerStyle={{ padding: 14, paddingBottom: 24 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accentP} />}>
           {alerts.map(a => {
             const p = present(a, t as any);
             const unread = !a.read_at;
             const Icon = p.Icon;
             return (
-              <TouchableOpacity key={a.id} disabled={a.kind !== "announce"} onPress={() => openAnnouncement(a.id)} activeOpacity={0.8} style={[s.row, unread && s.rowUnread]}>
+              <TouchableOpacity key={a.id} onPress={() => { setHighlightId(a.id); if (a.kind === "announce") openAnnouncement(a.id); else if (!a.read_at) markRead(a.id, a.ref).catch(() => {}); }} activeOpacity={0.8}
+                onLayout={(e) => { rowY.current[a.id] = e.nativeEvent.layout.y; }}
+                style={[s.row, unread && s.rowUnread, a.id === highlightId && s.rowFocus]}>
                 <View style={[s.iconWrap, { backgroundColor: p.tint + "22" }]}><Icon size={18} color={p.tint} strokeWidth={2.2} /></View>
                 <View style={{ flex: 1 }}>
                   <View style={s.rowTop}>
@@ -97,5 +120,6 @@ const s = StyleSheet.create({
   rowTitle:{ color: Colors.t1, fontSize: 13.5, fontWeight: "800", flexShrink: 1 },
   rowTime: { color: Colors.t3, fontSize: 10.5, fontWeight: "600" },
   rowBody: { color: Colors.t2, fontSize: 12.5, marginTop: 3, lineHeight: 17 },
+  rowFocus:{ borderColor: "#FF8A1A", borderWidth: 2, backgroundColor: "#FF8A1A1A" },
   dot:     { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.accentP, marginTop: 4 },
 });

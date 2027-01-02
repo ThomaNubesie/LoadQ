@@ -3,7 +3,7 @@ import { Stack, router } from "expo-router";
 import * as Updates from "expo-updates";
 import { whenRouted } from "../services/bootNav";
 import AnnouncementGate from "../components/AnnouncementGate";
-import { openAnnouncement, fetchMine } from "../services/announce";
+import { openAnnouncement, fetchMine, alertIdForRef } from "../services/announce";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
@@ -233,7 +233,20 @@ export default function RootLayout() {
         const d = (data ?? {}) as Record<string, any>;
         // 2026-12-25: a broadcast (new lot, announcement) opens the announcement screen in both apps.
         // the announcement opens as a window over the current screen (components/AnnouncementGate)
-        if (d.kind === "announce" || d.kind === "new_lot" || d.type === "announce") { openAnnouncement(); return; }
+        // 2027-01-02 (Thomas: "when i click on it it should go straight to the notification"): open Alerts in the right
+        // app with that announcement highlighted, and show it on top — opening it marks it read (both counts drop).
+        if (d.kind === "announce" || d.kind === "new_lot" || d.type === "announce") {
+          const ref = String(d.ref ?? (d.kind === "new_lot" ? "new_lot_360_st_patrick" : ""));
+          supabase.auth.getUser().then(async ({ data: u }) => {
+            const uid = u.user?.id;
+            const { data: drv } = uid ? await supabase.from("drivers").select("id").eq("id", uid).maybeSingle() : { data: null };
+            const id = ref ? await alertIdForRef(ref) : null;
+            const pathname = drv ? "/(app)/alerts" : "/(passenger)/alerts";
+            router.push((id ? { pathname, params: { focus: id } } : pathname) as never);
+            if (id) setTimeout(() => openAnnouncement(id), 450); else openAnnouncement();
+          }).catch(() => openAnnouncement());
+          return;
+        }
         if (!d.route) {
           const typ = String(d.type ?? d.kind ?? d.screen ?? "");
           if (typ === "access") { router.push("/(app)/access" as never); return; }   // payment reminders + receipts (2026-12-26)
@@ -251,8 +264,14 @@ export default function RootLayout() {
             return;
           }
         }
-        const pathname = d.route ?? "/(app)/alerts";
-        router.push((d.alertRef ? { pathname, params: { focus: String(d.alertRef) } } : pathname) as never);
+        // 2027-01-02: plain alerts open the right app's Alerts with that alert highlighted (it is read there, both counts drop)
+        if (d.route) { router.push((d.alertRef ? { pathname: d.route, params: { focus: String(d.alertRef) } } : d.route) as never); return; }
+        supabase.auth.getUser().then(async ({ data: u }) => {
+          const uid = u.user?.id;
+          const { data: drv } = uid ? await supabase.from("drivers").select("id").eq("id", uid).maybeSingle() : { data: null };
+          const pathname = drv ? "/(app)/alerts" : "/(passenger)/alerts";
+          router.push((d.alertRef ? { pathname, params: { focus: String(d.alertRef) } } : pathname) as never);
+        }).catch(() => router.push("/(app)/alerts" as never));
       } catch (e) { diag("push_route_error", { error: String((e as Error)?.message ?? e), data: (data ?? null) as unknown }); }
     };
     safe(() => {

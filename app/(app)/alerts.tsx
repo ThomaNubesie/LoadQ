@@ -5,7 +5,8 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useStrings } from "../../hooks/useStrings";
 import { Colors } from "../../constants/colors";
 import BottomNav from "../../components/BottomNav";
-import { openAnnouncement } from "../../services/announce";
+import { openAnnouncement, onAlertsChanged, markRead } from "../../services/announce";
+import { getCurrentLang } from "../../hooks/useStrings";
 import { AlertsAPI, AlertRow } from "../../services/alerts";
 import { ArrowLeft, Bell, CircleCheckBig, Timer, MessageSquare, Car, Moon, AlarmClock, Hourglass, Smile, Megaphone } from "lucide-react-native";
 
@@ -59,10 +60,11 @@ export default function AlertsScreen() {
     const rows = await AlertsAPI.list();
     setItems(rows);
     setLoading(false);
-    AlertsAPI.markAllRead();
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // an announcement opened (here or from a notification) is read: refresh so its unread style goes (2027-01-02)
+  useEffect(() => onAlertsChanged(() => { AlertsAPI.list().then(setItems).catch(() => {}); }), []);
 
   // Arrived from a tapped notification → scroll to + highlight that alert.
   useEffect(() => {
@@ -70,11 +72,11 @@ export default function AlertsScreen() {
     const idx = items.findIndex(i => i.ref === focus || i.id === focus);
     if (idx < 0) return;
     setHighlightId(items[idx].id);
+    if (!items[idx].read_at) markRead(items[idx].id, items[idx].ref).catch(() => {});   // arrived from its notification
     const t1 = setTimeout(() => {
       try { listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.3 }); } catch { /* out of range */ }
     }, 350);
-    const t2 = setTimeout(() => setHighlightId(null), 4500);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    return () => { clearTimeout(t1); };
   }, [focus, items]);
 
   const onRefresh = useCallback(async () => {
@@ -90,7 +92,10 @@ export default function AlertsScreen() {
           <ArrowLeft size={20} color={Colors.t2} strokeWidth={2} />
         </TouchableOpacity>
         <Text style={s.title}>{t.notifications}</Text>
-        <View style={{ width:24 }} />
+        {items.some(i => !i.read_at) ? (
+          <TouchableOpacity onPress={() => AlertsAPI.markAllRead().catch(() => {})} hitSlop={8}>
+            <Text style={{ color: Colors.accent, fontWeight: "800", fontSize: 13 }}>{getCurrentLang() === "fr" ? "Tout lire" : "Read all"}</Text>
+          </TouchableOpacity>) : <View style={{ width:24 }} />}
       </View>
 
       {!loading && items.length === 0 ? (
@@ -110,7 +115,7 @@ export default function AlertsScreen() {
             setTimeout(() => { try { listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.3 }); } catch { /* ignore */ } }, 450);
           }}
           renderItem={({ item }) => (
-            <TouchableOpacity disabled={item.kind !== "announce"} onPress={() => openAnnouncement(item.id)} activeOpacity={0.8}
+            <TouchableOpacity onPress={() => { setHighlightId(item.id); if (item.kind === "announce") openAnnouncement(item.id); else if (!item.read_at) markRead(item.id, item.ref).catch(() => {}); }} activeOpacity={0.8}
               style={[s.row, !item.read_at && s.rowUnread, item.id === highlightId && s.rowFocus]}>
               <AlertIcon kind={item.kind} />
               <View style={{ flex:1 }}>
